@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/input-group";
 import type { OrderProductDTO } from "@/types";
 import { OrderProductCard } from "@/components/molecules/order-product-card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function normalizeText(text: string): string {
   return text
@@ -132,3 +133,50 @@ export function OrderProductsGrid({
 }
 
 OrderProductsGrid.Card = OrderProductCard;
+
+
+
+export type OrderProductsGridSkeletonProps = {
+  count?: number;
+};
+
+export function OrderProductsGridSkeleton({
+  count = 6,
+}: OrderProductsGridSkeletonProps) {
+  return (
+    <div
+      role="status"
+      aria-label="Carregando produtos disponíveis"
+      className="space-y-3"
+    >
+      {/* Barra superior: campo de busca + botão "Adicionar ao pedido" */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Skeleton className="h-9 min-w-55 flex-1 sm:max-w-sm" />
+        <Skeleton className="ml-auto h-9 w-44 shrink-0" />
+      </div>
+
+      {/* Grade de produtos com as mesmas dimensões do container real */}
+      <div className="grid max-h-63 auto-rows-29 grid-cols-1 gap-3 overflow-hidden p-4 pr-1 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: count }).map((_, index) => (
+          <div
+            key={index}
+            className="flex h-full flex-col justify-between rounded-lg border p-3"
+          >
+            <div className="space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-4 w-12 rounded-full" />
+              </div>
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-3 w-14" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

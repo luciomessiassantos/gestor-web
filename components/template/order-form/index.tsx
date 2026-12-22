@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { Suspense, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertCircle } from "lucide-react";
@@ -21,10 +21,13 @@ import {
   type CreateOrderFormValues,
 } from "@/schemas";
 import type { Customer, OrderProductDTO } from "@/types";
-import { OrderCustomerSection } from "../../organisms/order-customer-section";
+import { OrderCustomerSection, OrderCustomerSectionSkeleton } from "../../organisms/order-customer-section";
 import { OrderProductsGrid } from "@/components/organisms/order-products-grid";
 import { OrderItemsTable } from "@/components/organisms/order-items-table";
 import { OrderFormFooter } from "@/components/organisms/order-footer-form";
+import { OrderProductsGridSkeleton } from "@/components/molecules/order-product-card";
+import { OrderProductsGridStream } from "@/components/organisms/order-products-grid-stream";
+import { OrderCustomerSectionStream } from "@/components/organisms/order-customer-section-stream";
 
 
 type SubmitErrorState = {
@@ -33,50 +36,29 @@ type SubmitErrorState = {
 };
 
 export type CreateOrderFormProps = {
-  products: OrderProductDTO[];
-  customers: Customer[];
+  productsPromise: Promise<OrderProductDTO[]>;
+  customersPromise: Promise<Customer[]>;
 };
 
 export function CreateOrderForm({
-  products,
-  customers,
+  productsPromise,
+  customersPromise,
 }: CreateOrderFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [submitError, setSubmitError] = useState<SubmitErrorState | null>(null);
-
-  const productsById = useMemo(
-    () =>
-      Object.fromEntries(products.map((product) => [product.id, product])),
-    [products]
-  );
-
-  const {
-    control,
-    handleSubmit,
-    setValue,
-    clearErrors,
-    formState: { errors },
-  } = useForm<CreateOrderFormInput, unknown, CreateOrderFormValues>({
-    resolver: zodResolver(createOrderFormSchema),
-    defaultValues: {
-      customerMode: "existing",
-      customerId: undefined,
-      items: [],
-    },
-  });
-
-  const { fields, append, update, remove } = useFieldArray({
-    control,
-    name: "items",
-  });
-
-  const addedProductIds = useMemo(
-    () => fields.map((field) => field.productId),
-    [fields]
-  );
+  const [productsById, setProductsById] = useState<Record<string, OrderProductDTO>>({});
+  const [customer, setCustomer] = useState<Customer | null>(null);
 
   function handleAddProduct(product: OrderProductDTO) {
+    setProductsById((prev) => ({
+      ...prev,
+      [product.id]: product,
+    }));
+
+    // ... lógica existente para inserir/incrementar o item no formulário
+
+
     if (isPending) return;
 
     const existingIndex = fields.findIndex(
@@ -100,7 +82,34 @@ export function CreateOrderForm({
     });
   }
 
-  function handleUpdateItemQuantity(
+  const {
+    control,
+    handleSubmit,
+    setValue,
+    clearErrors,
+    formState: { errors, isSubmitting },
+  } = useForm<CreateOrderFormInput, unknown, CreateOrderFormValues>({
+    resolver: zodResolver(createOrderFormSchema),
+    defaultValues: {
+      customerMode: "existing",
+      customerId: undefined,
+      items: [],
+    },
+  });
+
+  const { fields, append, update, remove } = useFieldArray({
+    control,
+    name: "items",
+  });
+
+
+  const addedProductIds = useMemo(
+    () => fields.map((field) => field.productId),
+    [fields]
+  );
+
+
+  async function handleUpdateItemQuantity(
     index: number,
     productId: string,
     nextQuantity: number
@@ -184,11 +193,13 @@ export function CreateOrderForm({
         </CardHeader>
 
         <CardContent className="space-y-6">
-          <OrderProductsGrid
-            products={products}
-            addedProductIds={addedProductIds}
-            onAddProduct={handleAddProduct}
-          />
+          <Suspense fallback={<OrderProductsGridSkeleton />}>
+            <OrderProductsGridStream
+              productsPromise={productsPromise}
+              onAddProduct={handleAddProduct}
+              addedProductIds={addedProductIds}
+            />
+          </Suspense>
 
           <Separator />
 
@@ -213,14 +224,17 @@ export function CreateOrderForm({
         </CardHeader>
 
         <CardContent>
-          <OrderCustomerSection
-            customers={customers}
-            control={control}
-            setValue={setValue}
-            clearErrors={clearErrors}
-            errors={errors}
-            disabled={isPending}
-          />
+          <Suspense fallback={<OrderCustomerSectionSkeleton />}>
+            <OrderCustomerSectionStream
+              customersPromise={customersPromise}
+              control={control}
+              setValue={setValue}
+              clearErrors={clearErrors}
+              errors={errors}
+              disabled={isSubmitting || isPending}
+              onCustomerSelect={setCustomer}
+            />
+          </Suspense>
         </CardContent>
       </Card>
 
@@ -228,7 +242,7 @@ export function CreateOrderForm({
       <OrderFormFooter
         control={control}
         productsById={productsById}
-        customers={customers}
+        selectedCustomer={customer}
         isPending={isPending}
       />
     </form>

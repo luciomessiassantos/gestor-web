@@ -18,6 +18,7 @@ import {
 } from "@/schemas";
 import type { Customer } from "@/types";
 import { OrderCustomersGrid } from "../order-customers-grid";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type CustomerMode = CreateOrderFormInput["customerMode"];
 
@@ -28,6 +29,7 @@ export type OrderCustomerSectionProps = {
   clearErrors: UseFormClearErrors<CreateOrderFormInput>;
   errors: FieldErrors<CreateOrderFormInput>;
   disabled?: boolean;
+  onCustomerSelect?: (customer: Customer | null) => void;
 };
 
 export function OrderCustomerSection({
@@ -37,6 +39,7 @@ export function OrderCustomerSection({
   clearErrors,
   errors,
   disabled = false,
+  onCustomerSelect
 }: OrderCustomerSectionProps) {
   const customerMode =
     useWatch({
@@ -70,6 +73,7 @@ export function OrderCustomerSection({
 
     setValue("customerId", undefined, { shouldValidate: false });
     clearErrors("customerId");
+    onCustomerSelect?.(null);
     setValue(
       "customer",
       { ...DEFAULT_NEW_CUSTOMER_VALUES },
@@ -84,6 +88,8 @@ export function OrderCustomerSection({
       shouldValidate: true,
       shouldDirty: true,
     });
+
+    onCustomerSelect?.(customer);
   }
 
   return (
@@ -270,5 +276,52 @@ export function OrderCustomerSection({
         )}
       </TabsContent>
     </Tabs>
+  );
+}
+
+
+export type OrderCustomerSectionSkeletonProps = {
+  count?: number;
+};
+
+export function OrderCustomerSectionSkeleton({
+  count = 4,
+}: OrderCustomerSectionSkeletonProps) {
+  return (
+    <div
+      role="status"
+      aria-label="Carregando seção de clientes"
+      className="space-y-4"
+    >
+      {/* TabsList ("Selecionar cliente" / "Novo cliente") */}
+      <div className="bg-muted/60 inline-flex h-9 w-fit items-center gap-1 rounded-lg p-1">
+        <Skeleton className="h-7 w-38 rounded-md" />
+        <Skeleton className="h-7 w-32 rounded-md" />
+      </div>
+
+      {/* TabsContent ("existing" -> OrderCustomersGrid) */}
+      <div className="space-y-2">
+        <div className="space-y-3">
+          {/* Busca de clientes */}
+          <Skeleton className="h-9 w-full sm:max-w-sm" />
+
+          {/* Grade de cards de clientes */}
+          <div className="grid max-h-60 grid-cols-1 gap-3 overflow-hidden p-1 sm:grid-cols-2">
+            {Array.from({ length: count }).map((_, index) => (
+              <div
+                key={index}
+                className="flex flex-col justify-between gap-2 rounded-lg border p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-3.5 w-24" />
+                </div>
+                <Skeleton className="h-3 w-4/5" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

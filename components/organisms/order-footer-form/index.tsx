@@ -35,14 +35,14 @@ function formatAddressParts(parts: {
 export type OrderFormFooterProps = {
   control: Control<CreateOrderFormInput>;
   productsById: Record<string, OrderProductDTO>;
-  customers: Customer[];
+  selectedCustomer: Customer | null;
   isPending?: boolean;
 };
 
 export function OrderFormFooter({
   control,
   productsById,
-  customers,
+  selectedCustomer,
   isPending = false,
 }: OrderFormFooterProps) {
   const router = useRouter();
@@ -53,23 +53,13 @@ export function OrderFormFooter({
   const newCustomer = watchedValues.customer;
   const items = watchedValues.items ?? [];
 
-  const customersById = useMemo(
-    () =>
-      Object.fromEntries(customers.map((customer) => [customer.id, customer])),
-    [customers]
-  );
-
   const deliveryAddress = useMemo(() => {
     if (customerMode === "existing") {
-      if (!customerId) {
-        return {
-          text: "Selecione um cliente para definir a entrega",
-          isPlaceholder: true,
-        };
-      }
-
-      const selectedCustomer = customersById[customerId];
-      if (!selectedCustomer) {
+      if (
+        !customerId ||
+        !selectedCustomer ||
+        selectedCustomer.id !== customerId
+      ) {
         return {
           text: "Selecione um cliente para definir a entrega",
           isPlaceholder: true,
@@ -102,7 +92,7 @@ export function OrderFormFooter({
       text: formattedNewAddress,
       isPlaceholder: false,
     };
-  }, [customerMode, customerId, customersById, newCustomer]);
+  }, [customerMode, customerId, selectedCustomer, newCustomer]);
 
   const { totalProductsCount, totalAmount } = useMemo(() => {
     let quantitySum = 0;
@@ -189,13 +179,8 @@ export function OrderFormFooter({
               Cancelar
             </Button>
 
-            <Button
-              type="submit"
-              disabled={isPending || items.length === 0}
-            >
-              {isPending && (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              )}
+            <Button type="submit" disabled={isPending || items.length === 0}>
+              {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {isPending ? "Finalizando..." : "Finalizar Pedido"}
             </Button>
           </div>

@@ -2,12 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { z } from "zod";
+import { DeleteOrderCard } from "@/components/molecules/delete-order-card";
+import { OrderPrintCard } from "@/components/molecules/order-print-card";
+import { OrderMetadataCard } from "@/components/organisms/order-card-metadata";
 import { OrderCustomerCard } from "@/components/organisms/order-customer-card";
 import { OrderDetailHeaderCard } from "@/components/organisms/order-detail-header-card";
-import { OrderMetadataCard } from "@/components/organisms/order-card-metadata";
 import { OrderSummaryCard } from "@/components/organisms/order-summary-card";
 import { getOrderByIdService } from "@/services/order.service";
-import { OrderPrintCard } from "@/components/molecules/order-print-card";
 
 type OrderDetailPageProps = {
   params: Promise<{ orderId: string }>;
@@ -49,6 +50,7 @@ export default async function OrderDetailPage({
           <OrderDetailHeaderCard order={order} />
           <OrderSummaryCard order={order} />
           <OrderPrintCard orderId={order.id} />
+          <DeleteOrderCard orderId={order.id} />
         </div>
 
         <div className="flex flex-col gap-6 lg:col-span-1">
