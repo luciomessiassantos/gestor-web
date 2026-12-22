@@ -42,9 +42,19 @@ export async function createProductAction(
   }
 
   try {
-    const product = await createProductService(parsed.data);
+    // const product = await createProductService(parsed.data);
 
+    // revalidatePath("/gestor/products");
+
+
+    console.time("[createProduct] db-insert");
+    const product = await createProductService(parsed.data);
+    console.timeEnd("[createProduct] db-insert");
+
+    console.time("[createProduct] revalidate");
+    updateTag("products");
     revalidatePath("/gestor/products");
+    console.timeEnd("[createProduct] revalidate");
 
     return {
       success: true,
@@ -53,7 +63,7 @@ export async function createProductAction(
   } catch (error) {
     console.error("[createProductAction]:", error);
 
-    updateTag("products");
+    
     return {
       success: false,
       message: "Erro interno ao cadastrar o produto. Tente novamente.",

@@ -19,7 +19,7 @@ const client =
   globalForDb.postgresClient ??
   postgres(connectionString, {
     max: 3,
-    idle_timeout: 20,
+    idle_timeout: 60,
     connect_timeout: 10,
     prepare: false,
     ssl: "require",

@@ -28,7 +28,7 @@ export default async function GestorLayout({ children }: LayoutProps<"/">) {
   return (
     <Suspense
       fallback={
-        <div className="text-muted-foreground flex min-h-screen items-center justify-center text-sm">
+        <div className="text-muted-foreground font-heading flex min-h-screen items-center justify-center text-sm">
           Verificando sessão...
         </div>
       }

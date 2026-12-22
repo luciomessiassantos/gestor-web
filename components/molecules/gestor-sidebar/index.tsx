@@ -77,17 +77,17 @@ const navItems: NavItem[] = [
       },
     ],
   },
-  {
-    title: "Financeiro",
-    url: "/gestor/finance",
-    icon: DollarSignIcon,
-    items: [
-      {
-        title: "Nota Fiscal",
-        url: "/gestor/finance/note",
-      },
-    ],
-  },
+  // {
+  //   title: "Financeiro",
+  //   url: "/gestor/finance",
+  //   icon: DollarSignIcon,
+  //   items: [
+  //     {
+  //       title: "Nota Fiscal",
+  //       url: "/gestor/finance/note",
+  //     },
+  //   ],
+  // },
 ];
 
 function isRouteActive(
