@@ -4,16 +4,17 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 
 async function GestorAuthGuard({ children }: { children: React.ReactNode }) {
+  await connection();
+  const session = await getServerSession(authOptions);
 
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-        redirect("/login");
-    }
+  if (!session) {
+    redirect("/login");
+  }
 
   return <>{children}</>;
 }
