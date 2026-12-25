@@ -10,6 +10,7 @@ import { Skeleton } from "../../ui/skeleton";
 type OrderCardProps = {
   data: OrderListDTO;
   href?: string;
+  companyId: string
 };
 
 const currencyFormatter = new Intl.NumberFormat("pt-BR", {
@@ -37,8 +38,8 @@ const styleMapper: Record<OrderStatus, string> = {
   done: "bg-green-400",
 };
 
-export function OrderCard({ data, href }: OrderCardProps) {
-  const detailsHref = href ?? `/gestor/orders/${data.id}`;
+export function OrderCard({ data, href, companyId }: OrderCardProps) {
+  const detailsHref = href ?? `/gestor/${companyId}/orders/${data.id}`;
   const { customer } = data;
 
   return (

@@ -83,7 +83,7 @@ async function OrdersList({
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {pending.map((order) => (
-              <OrderCard key={order.id} data={order} />
+              <OrderCard key={order.id} data={order} companyId={companyId} />
             ))}
           </div>
         </section>
@@ -97,7 +97,7 @@ async function OrdersList({
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {others.map((order) => (
-              <OrderCard key={order.id} data={order} />
+              <OrderCard key={order.id} data={order} companyId={companyId} />
             ))}
           </div>
         </section>
