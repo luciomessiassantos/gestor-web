@@ -1,5 +1,5 @@
 import type { PdfContext } from "./printer";
-import { buildDeliverySheetPdf } from "./templates/delivery-sheet.template";
+import { buildDeliverySheetPdf, OrderPdfCompany } from "./templates/delivery-sheet.template";
 import type { Order } from "@/types";
 
 export type OrderPdfTemplateId = "delivery-sheet";
@@ -8,7 +8,7 @@ export type OrderPdfTemplateMeta = {
   id: OrderPdfTemplateId;
   label: string;
   description: string;
-  build: (ctx: PdfContext, order: Order) => void;
+  build: (ctx: PdfContext, order: Order, company?: OrderPdfCompany | null) => void;
 };
 
 export const ORDER_PDF_TEMPLATES: Record<

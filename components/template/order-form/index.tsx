@@ -38,11 +38,13 @@ type SubmitErrorState = {
 export type CreateOrderFormProps = {
   productsPromise: Promise<OrderProductDTO[]>;
   customersPromise: Promise<Customer[]>;
+  companyId: string
 };
 
 export function CreateOrderForm({
   productsPromise,
   customersPromise,
+  companyId
 }: CreateOrderFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -55,8 +57,6 @@ export function CreateOrderForm({
       ...prev,
       [product.id]: product,
     }));
-
-    // ... lógica existente para inserir/incrementar o item no formulário
 
 
     if (isPending) return;
@@ -149,7 +149,7 @@ export function CreateOrderForm({
       }
 
       // Caso já tenha a rota de detalhes (/gestor/orders/[id]), pode trocar para:
-      router.push(`/gestor/orders/${result.data.id}`);
+      router.push(`/gestor/${companyId}/orders/${result.data.id}`);
     //   router.push("/gestor/orders");
     });
   }

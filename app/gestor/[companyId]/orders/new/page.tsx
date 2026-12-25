@@ -35,6 +35,7 @@ async function OrderFormLoader({ params }: NewOrderPageProps) {
     <CreateOrderForm
       productsPromise={productsPromise}
       customersPromise={customersPromise}
+      companyId={companyId}
     />
   );
 }

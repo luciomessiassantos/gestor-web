@@ -8,12 +8,29 @@ import {
 } from "@/lib/pdf/printer";
 import type { Order } from "@/types";
 
-const COMPANY_HEADER = {
+export type OrderPdfCompany = {
+  name: string;
+  cnpj?: string | null;
+  ie?: string | null;
+  street?: string | null;
+  number?: string | null;
+  complement?: string | null;
+  district?: string | null;
+  cep?: string | null;
+  zipCode?: string | null;
+  city?: string | null;
+  state?: string | null;
+  phone?: string | null;
+  email?: string | null;
+};
+
+const DEFAULT_COMPANY_HEADER = {
   name: "DISTRIBUIDORA LOCAL",
   subtitle: "CNPJ: 00.000.000/0001-00 - IE: 000000000",
   address: "Rua Exemplo, 100 - Centro - 58840-000 - Pombal - PB",
   contact: "Fone: (83) 99999-0000",
 };
+
 
 const currency = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -28,7 +45,74 @@ const fullDate = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "full",
 });
 
-export function buildDeliverySheetPdf(ctx: PdfContext, order: Order): void {
+function buildCompanyHeaderLines(company?: OrderPdfCompany | null): {
+  title: string;
+  lines: string[];
+} {
+  if (!company) {
+    return {
+      title: DEFAULT_COMPANY_HEADER.name,
+      lines: [
+        DEFAULT_COMPANY_HEADER.subtitle,
+        DEFAULT_COMPANY_HEADER.address,
+        DEFAULT_COMPANY_HEADER.contact,
+      ],
+    };
+  }
+
+  const lines: string[] = [];
+
+  const docParts = [
+    company.cnpj ? `CNPJ: ${company.cnpj}` : null,
+    company.ie ? `IE: ${company.ie}` : null,
+  ].filter(Boolean);
+  if (docParts.length > 0) {
+    lines.push(docParts.join(" - "));
+  }
+
+  const streetPart = [
+    company.street,
+    company.number ? `nº ${company.number}` : null,
+    company.complement ? `(${company.complement})` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const cep = company.cep ?? company.zipCode;
+  const cityState =
+    company.city && company.state
+      ? `${company.city} - ${company.state}`
+      : company.city || company.state || null;
+
+  const addressParts = [
+    streetPart || null,
+    company.district || null,
+    cep ? `CEP: ${cep}` : null,
+    cityState,
+  ].filter(Boolean);
+  if (addressParts.length > 0) {
+    lines.push(addressParts.join(" - "));
+  }
+
+  const contactParts = [
+    company.phone ? `Fone: ${company.phone}` : null,
+    company.email || null,
+  ].filter(Boolean);
+  if (contactParts.length > 0) {
+    lines.push(contactParts.join(" - "));
+  }
+
+  return {
+    title: company.name.toUpperCase(),
+    lines,
+  };
+}
+
+export function buildDeliverySheetPdf(
+  ctx: PdfContext,
+  order: Order,
+  company?: OrderPdfCompany | null
+): void {
   const { pdfDoc, fontRegular, fontBold } = ctx;
   const margin = 32;
   const black = rgb(0, 0, 0);
@@ -45,36 +129,16 @@ export function buildDeliverySheetPdf(ctx: PdfContext, order: Order): void {
   let y = height - margin;
 
   // 1. Cabeçalho da Distribuidora (alinhado à direita como na folha original)
-  drawRightText(page, COMPANY_HEADER.name, rightEdge, y - 10, fontBold, 11, black);
-  drawRightText(
-    page,
-    COMPANY_HEADER.subtitle,
-    rightEdge,
-    y - 22,
-    fontRegular,
-    8,
-    muted
-  );
-  drawRightText(
-    page,
-    COMPANY_HEADER.address,
-    rightEdge,
-    y - 33,
-    fontRegular,
-    8,
-    muted
-  );
-  drawRightText(
-    page,
-    COMPANY_HEADER.contact,
-    rightEdge,
-    y - 44,
-    fontRegular,
-    8,
-    muted
-  );
+  const header = buildCompanyHeaderLines(company);
+  drawRightText(page, header.title, rightEdge, y - 10, fontBold, 11, black);
 
-  y -= 54;
+  let headerY = y - 22;
+  for (const line of header.lines) {
+    drawRightText(page, line, rightEdge, headerY, fontRegular, 8, muted);
+    headerY -= 11;
+  }
+
+  y = Math.min(y - 26, headerY - 2);
   page.drawLine({
     start: { x: margin, y },
     end: { x: rightEdge, y },

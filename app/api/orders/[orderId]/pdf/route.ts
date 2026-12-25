@@ -8,7 +8,7 @@ import {
   ORDER_PDF_TEMPLATES,
   type OrderPdfTemplateId,
 } from "@/lib/pdf/registry";
-import { TenantContextError, requireCompanyId } from "@/lib/tenant";
+import { TenantContextError, getAuthorizedCompany, requireCompanyId } from "@/lib/tenant";
 import { getOrderByIdService } from "@/services/order.service";
 
 type RouteContext = {
@@ -48,6 +48,8 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     throw error;
   }
 
+
+
   const templateParam = request.nextUrl.searchParams.get("template");
   const templateId: OrderPdfTemplateId =
     templateParam && templateParam in ORDER_PDF_TEMPLATES
@@ -63,9 +65,17 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     );
   }
 
+  const company = await getAuthorizedCompany(companyId);
+  if (!company) {
+    return NextResponse.json(
+      { message: "Distribuidora não encontrada." },
+      { status: 404 }
+    );
+  }
+
   const template = ORDER_PDF_TEMPLATES[templateId];
   const pdfBuffer = await renderPdfFromBuilder((ctx) =>
-    template.build(ctx, order)
+    template.build(ctx, order, company)
   );
   const shortId = order.id.slice(0, 8);
 
