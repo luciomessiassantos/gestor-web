@@ -1,8 +1,10 @@
 import "dotenv/config";
+import { hash } from "bcrypt-ts";
 import { config } from "dotenv";
-import postgres from "postgres";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { products } from "./schema";
+import postgres from "postgres";
+import { companies, products, users } from "./schema";
 
 config({ path: ".env.local" });
 
@@ -294,8 +296,82 @@ const sampleProducts = [
 ];
 
 async function seed() {
-  console.log(`Inserindo ${sampleProducts.length} produtos...`);
-  await db.insert(products).values(sampleProducts);
+  const adminEmail = "admin@gestor.com";
+  const hashedPassword = await hash("admin", 10);
+
+  let [adminUser] = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, adminEmail))
+    .limit(1);
+
+  if (!adminUser) {
+    [adminUser] = await db
+      .insert(users)
+      .values({
+        name: "admin",
+        email: adminEmail,
+        passwordHash: hashedPassword,
+        role: "admin",
+      })
+      .returning();
+
+    console.log(`Usuário criado: ${adminUser.email}`);
+  } else {
+    console.log(`Usuário já existente reutilizado: ${adminUser.email}`);
+  }
+
+  let [defaultCompany] = await db
+    .select()
+    .from(companies)
+    .where(eq(companies.userId, adminUser.id))
+    .limit(1);
+
+  if (!defaultCompany) {
+    [defaultCompany] = await db
+      .insert(companies)
+      .values({
+        userId: adminUser.id,
+        name: "Multi Bebidas",
+        cnpj: "11646162000118",
+        phone: "83999309556",
+        email: "contato@distribuidoramatriz.com",
+        cep: "58840000",
+        street: "Rua Principal",
+        district: "Centro",
+        number: "100",
+        city: "Pombal",
+        state: "PB",
+      })
+      .returning();
+
+    console.log(
+      `Distribuidora criada: ${defaultCompany.name} (${defaultCompany.id})`
+    );
+  } else {
+    console.log(
+      `Distribuidora já existente reutilizada: ${defaultCompany.name} (${defaultCompany.id})`
+    );
+  }
+
+  const existingProducts = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(eq(products.companyId, defaultCompany.id))
+    .limit(1);
+
+  if (existingProducts.length === 0) {
+    const productsWithTenant = sampleProducts.map((product) => ({
+      ...product,
+      companyId: defaultCompany.id,
+    }));
+
+    console.log(`Inserindo ${productsWithTenant.length} produtos...`);
+    await db.insert(products).values(productsWithTenant);
+  } else {
+    console.log("Produtos já cadastrados para esta distribuidora; inserção ignorada.");
+  }
+
   console.log("Seeder executado com sucesso.");
 }
 

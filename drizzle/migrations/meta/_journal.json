@@ -5,22 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1796841590304,
-      "tag": "0000_worried_scarlet_spider",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1797272177763,
-      "tag": "0001_remarkable_mesmero",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1797275519583,
-      "tag": "0002_same_naoko",
+      "when": 1798208039763,
+      "tag": "0000_aspiring_omega_red",
       "breakpoints": true
     }
   ]

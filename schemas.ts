@@ -1,6 +1,68 @@
 import { z } from "zod";
 import { orderStatusEnum } from "./drizzle/schema";
-import { CreateOrderDTO, CreateOrderInput } from "./types";
+import type { CreateOrderDTO, CreateOrderInput } from "./types";
+
+const nullableText = (max: number, message: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, message)
+    .nullable()
+    .optional()
+    .transform((val) => {
+      if (val === undefined) return undefined;
+      return val && val.length > 0 ? val : null;
+    });
+
+/**
+ * Company (Distribuidora) schemas
+ */
+
+export const companyIdSchema = z.uuid("ID da distribuidora inválido");
+
+const digitsOnly = (val: string) => val.replace(/\D/g, "");
+
+export const createCompanySchema = z.object({
+  name: z.string().trim().min(2, "Nome da distribuidora é obrigatório.").max(160),
+  cnpj: z
+    .string()
+    .transform(digitsOnly)
+    .pipe(z.string().regex(/^\d{14}$/, "CNPJ deve conter 14 dígitos.")),
+  phone: z
+    .string()
+    .transform(digitsOnly)
+    .pipe(
+      z.string().regex(/^\d{10,11}$/, "Telefone deve conter 10 ou 11 dígitos.")
+    ),
+  email: z.string().trim().toLowerCase().email("E-mail inválido.").max(255),
+  cep: z
+    .string()
+    .transform(digitsOnly)
+    .pipe(z.string().regex(/^\d{8}$/, "CEP deve conter 8 dígitos.")),
+  street: z.string().trim().min(2, "Rua é obrigatória.").max(160),
+  district: z.string().trim().min(2, "Bairro é obrigatório.").max(120),
+  number: z.string().trim().min(1, "Número é obrigatório.").max(20),
+  city: z.string().trim().min(2, "Cidade é obrigatória.").max(120),
+  state: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/, "UF deve conter 2 letras (ex: PB)."),
+});
+
+export const updateCompanySchema = createCompanySchema.partial().extend({
+  id: z.uuid("ID da distribuidora inválido."),
+});
+
+export type CreateCompanyInput = z.input<typeof createCompanySchema>;
+export type CreateCompanyDTO = z.output<typeof createCompanySchema>;
+export type UpdateCompanyInput = z.input<typeof updateCompanySchema>;
+export type UpdateCompanyDTO = z.output<typeof updateCompanySchema>;
+
+
+/**
+ * Product schemas
+ */
 
 export const createProductSchema = z.object({
   name: z
@@ -15,17 +77,14 @@ export const createProductSchema = z.object({
     .max(500, "A descrição deve ter no máximo 500 caracteres")
     .optional(),
 
-
-  images: z
-    .array(z.url("URL inválida"))
-    .default([]),
+  images: z.array(z.url("URL inválida")).default([]),
 
   purchasePrice: z.coerce
     .number("Preço de compra inválido")
     .min(0, "O preço de compra não pode ser negativo"),
 
   salePrice: z.coerce
-    .number("Preço de venda inválido" )
+    .number("Preço de venda inválido")
     .min(0, "O preço de venda não pode ser negativo"),
 
   stockQuantity: z.coerce
@@ -87,7 +146,6 @@ export const updateProductSchema = z.object({
 export type UpdateProductInput = z.input<typeof updateProductSchema>;
 export type UpdateProductDTO = z.output<typeof updateProductSchema>;
 
-
 export const deleteProductSchema = z.object({
   productId: z.uuid("ID de produto inválido"),
   deleteOrderHistory: z.boolean().default(false),
@@ -96,20 +154,9 @@ export const deleteProductSchema = z.object({
 export type DeleteProductInput = z.input<typeof deleteProductSchema>;
 export type DeleteProductDTO = z.output<typeof deleteProductSchema>;
 
-
-
-
-const nullableText = (max: number, message: string) =>
-  z
-    .string()
-    .trim()
-    .max(max, message)
-    .nullable()
-    .optional()
-    .transform((val) => {
-      if (val === undefined) return undefined;
-      return val && val.length > 0 ? val : null;
-    });
+/**
+ * Customer schemas
+ */
 
 export const addressSchema = z.object({
   street: z
@@ -139,24 +186,32 @@ export const createCustomerSchema = z.object({
     .trim()
     .min(2, "O nome deve ter pelo menos 2 caracteres")
     .max(255, "O nome deve ter no máximo 255 caracteres"),
-  phone: nullableText(20, "O telefone deve ter no máximo 20 caracteres"),
+  phone: z
+  .string()
+  .trim()
+  .min(8, "Informe um telefone válido")
+  .max(20, "O telefone deve ter no máximo 20 caracteres"),
   address: addressSchema,
 });
 
 export const updateCustomerSchema = z.object({
-  id: z.string().uuid("ID de cliente inválido"),
+  id: z.uuid("ID de cliente inválido"),
   name: z
     .string()
     .trim()
     .min(2, "O nome deve ter pelo menos 2 caracteres")
     .max(255, "O nome deve ter no máximo 255 caracteres")
     .optional(),
-  phone: nullableText(20, "O telefone deve ter no máximo 20 caracteres"),
+  phone: z
+  .string()
+  .trim()
+  .min(8, "Informe um telefone válido")
+  .max(20, "O telefone deve ter no máximo 20 caracteres").optional(),
   address: addressSchema.partial().optional(),
 });
 
 export const deleteCustomerSchema = z.object({
-  customerId: z.string().uuid("ID de cliente inválido"),
+  customerId: z.uuid("ID de cliente inválido"),
   deleteOrderHistory: z.boolean().default(false),
 });
 
@@ -176,9 +231,8 @@ export type UpdateCustomerDTO = z.output<typeof updateCustomerSchema>;
 export type DeleteCustomerInput = z.input<typeof deleteCustomerSchema>;
 export type DeleteCustomerDTO = z.output<typeof deleteCustomerSchema>;
 
-
 /**
- *  Order schemas
+ * Order schemas
  */
 
 const complementSchema = z
@@ -196,7 +250,10 @@ export const optionalCustomerIdSchema = z.preprocess(
 
 export const orderIdSchema = z.uuid("ID de pedido inválido");
 
-export const orderStatusSchema = z.enum(orderStatusEnum.enumValues, "Status de pedido inválido");
+export const orderStatusSchema = z.enum(
+  orderStatusEnum.enumValues,
+  "Status de pedido inválido"
+);
 
 export const orderCustomerInputSchema = z.object({
   name: z
@@ -245,8 +302,7 @@ const orderItemsFormArraySchema = z
       message:
         "Não repita o mesmo produto no pedido; ajuste a quantidade do item.",
     }
-);
-
+  );
 
 const existingCustomerOrderFormSchema = z.object({
   customerMode: z.literal("existing"),
@@ -259,7 +315,6 @@ const existingCustomerOrderFormSchema = z.object({
   items: orderItemsFormArraySchema,
 });
 
-
 const newCustomerOrderFormSchema = z.object({
   customerMode: z.literal("new"),
   customerId: z.undefined().optional(),
@@ -267,16 +322,12 @@ const newCustomerOrderFormSchema = z.object({
   items: orderItemsFormArraySchema,
 });
 
-
-
 export type OrderCustomerInput = z.input<typeof orderCustomerInputSchema>;
-
 
 export const createOrderFormSchema = z.discriminatedUnion("customerMode", [
   existingCustomerOrderFormSchema,
   newCustomerOrderFormSchema,
 ]);
-
 
 export const createOrderItemInputSchema = z.object({
   productId: z.string().trim().min(1, "Selecione um produto válido"),
@@ -343,7 +394,6 @@ export const updateOrderStatusSchema = z.object({
   status: orderStatusSchema,
 });
 
-
 export type OrderItemFormValues = z.infer<typeof orderItemFormSchema>;
 export type CreateOrderFormInput = z.input<typeof createOrderFormSchema>;
 export type CreateOrderFormValues = z.output<typeof createOrderFormSchema>;
@@ -358,7 +408,6 @@ export const DEFAULT_NEW_CUSTOMER_VALUES: OrderCustomerInput = {
   number: "",
   complement: "",
 };
-
 
 export function toCreateOrderInput(
   values: CreateOrderFormValues

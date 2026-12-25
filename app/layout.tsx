@@ -29,7 +29,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={cn("h-full", "antialiased", geistSans.variable, geistMono.variable, "font-sans", inter.variable, ralewayHeading.variable)}
     >
-      <body className="min-h-full flex flex-col overflow-hidden"><TooltipProvider>{children}</TooltipProvider></body>
+      <body
+      suppressHydrationWarning
+      className="min-h-full flex flex-col overflow-hidden"><TooltipProvider>{children}</TooltipProvider></body>
     </html>
   );
 }

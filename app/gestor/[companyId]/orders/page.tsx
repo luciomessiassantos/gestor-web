@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { ClipboardList, Plus } from "lucide-react";
 import { OrderCard, OrderCardSkeleton } from "@/components/molecules/order-card";
-import { listOrdersService } from "@/services/order.service";
 import { Button } from "@/components/ui/button";
-
+import { getAuthorizedCompany } from "@/lib/tenant";
+import { listOrdersService } from "@/services/order.service";
 
 function OrderSkeletonGrid() {
   return (
@@ -16,8 +17,37 @@ function OrderSkeletonGrid() {
   );
 }
 
-async function OrdersList() {
-  const { pending, others, all } = await listOrdersService();
+async function CreateOrderHeaderButton({
+  params,
+}: {
+  params: Promise<{ companyId: string }>;
+}) {
+  const { companyId } = await params;
+
+  return (
+    <Button
+      nativeButton={false}
+      render={<Link href={`/gestor/${companyId}/orders/new`} />}
+    >
+      <Plus className="mr-2 h-4 w-4" />
+      Criar Pedido
+    </Button>
+  );
+}
+
+async function OrdersList({
+  params,
+}: {
+  params: Promise<{ companyId: string }>;
+}) {
+  const { companyId } = await params;
+  const company = await getAuthorizedCompany(companyId);
+
+  if (!company) {
+    notFound();
+  }
+
+  const { pending, others, all } = await listOrdersService(company.id);
 
   if (all.length === 0) {
     return (
@@ -28,7 +58,11 @@ async function OrdersList() {
           Crie o primeiro pedido para acompanhar o status de entrega e a baixa
           automática no estoque.
         </p>
-        <Button className="mt-4" nativeButton={false} render={<Link href="/gestor/orders/new" />}>
+        <Button
+          className="mt-4"
+          nativeButton={false}
+          render={<Link href={`/gestor/${company.id}/orders/new`} />}
+        >
           <Plus className="mr-2 h-4 w-4" />
           Criar Pedido
         </Button>
@@ -72,7 +106,11 @@ async function OrdersList() {
   );
 }
 
-export default function Orders() {
+export default function Orders({
+  params,
+}: {
+  params: Promise<{ companyId: string }>;
+}) {
   return (
     <main className="flex w-full flex-1 flex-col gap-6 p-6 md:p-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -83,14 +121,20 @@ export default function Orders() {
           </p>
         </div>
 
-        <Button nativeButton={false} render={<Link href="/gestor/orders/new" />}>
-          <Plus className="mr-2 h-4 w-4" />
-          Criar Pedido
-        </Button>
+        <Suspense
+          fallback={
+            <Button disabled>
+              <Plus className="mr-2 h-4 w-4" />
+              Criar Pedido
+            </Button>
+          }
+        >
+          <CreateOrderHeaderButton params={params} />
+        </Suspense>
       </div>
 
       <Suspense fallback={<OrderSkeletonGrid />}>
-        <OrdersList />
+        <OrdersList params={params} />
       </Suspense>
     </main>
   );

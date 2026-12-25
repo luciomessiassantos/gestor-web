@@ -1,6 +1,10 @@
-import { OrderStatus } from "./drizzle/schema"
-import { z } from "zod"
-import { orderCustomerInputSchema, CreateOrderItemInput, OrderCustomerInput } from "./schemas"
+import type { z } from "zod";
+import type { OrderStatus } from "./drizzle/schema";
+import type {
+  CreateOrderItemInput,
+  OrderCustomerInput,
+  orderCustomerInputSchema,
+} from "./schemas";
 
 export type ActionResult<T> =
   | { success: true; data: T }
@@ -10,18 +14,39 @@ export type ActionResult<T> =
       fieldErrors?: Record<string, string[] | undefined>;
     };
 
+/**
+ * Helper para tipar DTOs internos dos services após extrair o companyId da sessão.
+ */
+export type WithCompanyId<T> = T & { companyId: string };
+
+export interface Company {
+  id: string;
+  userId: string;
+  name: string;
+  cnpj: string;
+  phone: string;
+  email: string;
+  cep: string;
+  street: string;
+  district: string;
+  number: string;
+  city: string;
+  state: string;
+  createdAt: Date;
+}
 
 export interface ProductTableType {
-    id: string
-    name: string
-    description: string | null
-    images: string[]
-    purchasePrice: number
-    salePrice: number
-    stockQuantity: number
-    active: boolean
-    createdAt: Date
-    updatedAt: Date
+  id: string;
+  companyId: string;
+  name: string;
+  description: string | null;
+  images: string[];
+  purchasePrice: number;
+  salePrice: number;
+  stockQuantity: number;
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface OrderProductDTO {
@@ -32,42 +57,43 @@ export interface OrderProductDTO {
 }
 
 export interface OrderItem {
-  id: string
-  product: OrderProductDTO
-  quantity: number
-  subtotal: number
+  id: string;
+  product: OrderProductDTO;
+  quantity: number;
+  subtotal: number;
 }
 
 export interface Customer {
-  id: string
-  name: string
-  phone: string
-  street: string
-  district: string
-  number: string
-  complement?: string | null
+  id: string;
+  companyId: string;
+  name: string;
+  phone: string;
+  street: string;
+  district: string;
+  number: string;
+  complement?: string | null;
 }
 
 export interface Order {
-  id: string
-  total: number
-  customer: Customer
-  status: OrderStatus
-  items: OrderItem[]
-  createdAt: Date
-  updatedAt: Date
+  id: string;
+  companyId: string;
+  total: number;
+  customer: Customer;
+  status: OrderStatus;
+  items: OrderItem[];
+  createdAt: Date;
+  updatedAt: Date;
 }
 
-// DTO para listagem de pedidos
 export interface OrderListDTO {
-  id: string
-  total: number
-  customer: Customer
-  status: OrderStatus
-  createdAt: Date
-  updatedAt: Date
+  id: string;
+  companyId: string;
+  total: number;
+  customer: Customer;
+  status: OrderStatus;
+  createdAt: Date;
+  updatedAt: Date;
 }
-
 
 // DTOs
 export type CreateOrderInput =

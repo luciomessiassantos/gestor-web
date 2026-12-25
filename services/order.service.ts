@@ -1,30 +1,25 @@
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/drizzle";
 import {
   customers,
-  order,
+  orders,
   orderItems,
   products,
   type OrderStatus,
 } from "@/drizzle/schema";
+import type { UpdateOrderStatusDTO } from "@/schemas";
 import type {
-  UpdateOrderStatusDTO,
-} from "@/schemas";
-import type {
-    CreateOrderDTO,
+  CreateOrderDTO,
   Customer,
   Order,
   OrderItem,
   OrderListDTO,
   OrderProductDTO,
+  WithCompanyId,
 } from "@/types";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { cacheLife, cacheTag } from "next/cache";
-import * as schema from "@/drizzle/schema"
-import { listProductsService } from "./products.service";
 import { listCustomersService } from "./customer.service";
-
+import { listProductsService } from "./products.service";
 
 export class OrderDomainError extends Error {
   constructor(message: string) {
@@ -33,13 +28,11 @@ export class OrderDomainError extends Error {
   }
 }
 
-
 export type GroupedOrders = {
   pending: OrderListDTO[];
   others: OrderListDTO[];
   all: OrderListDTO[];
 };
-
 
 const ALLOWED_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
   pending: ["done", "cancelled"],
@@ -57,12 +50,14 @@ function centsToMoneyString(cents: number): string {
 
 type RawOrderWithRelations = {
   id: string;
+  companyId: string;
   total: string;
   status: OrderStatus;
   createdAt: Date;
   updatedAt: Date;
   customer: {
     id: string;
+    companyId: string;
     name: string;
     phone: string | null;
     street: string;
@@ -78,19 +73,21 @@ type RawOrderWithRelations = {
       id: string;
       name: string;
       salePrice: string;
-      stockQuantity: number; // mudança
+      stockQuantity: number;
     } | null;
   }>;
 };
 
 type RawOrderForListing = {
   id: string;
+  companyId: string;
   total: string;
   status: OrderStatus;
   createdAt: Date;
   updatedAt: Date;
   customer: {
     id: string;
+    companyId: string;
     name: string;
     phone: string | null;
     street: string;
@@ -100,11 +97,14 @@ type RawOrderForListing = {
   } | null;
 };
 
-
-function mapCustomer(row: RawOrderWithRelations["customer"]): Customer {
+function mapCustomer(
+  row: RawOrderWithRelations["customer"],
+  fallbackCompanyId = ""
+): Customer {
   if (!row) {
     return {
       id: "",
+      companyId: fallbackCompanyId,
       name: "Cliente removido",
       phone: "",
       street: "-",
@@ -116,6 +116,7 @@ function mapCustomer(row: RawOrderWithRelations["customer"]): Customer {
 
   return {
     id: row.id,
+    companyId: row.companyId,
     name: row.name,
     phone: row.phone ?? "",
     street: row.street,
@@ -151,8 +152,9 @@ function mapOrderItem(row: RawOrderWithRelations["items"][number]): OrderItem {
 function mapOrder(row: RawOrderWithRelations): Order {
   return {
     id: row.id,
+    companyId: row.companyId,
     total: Number(row.total),
-    customer: mapCustomer(row.customer),
+    customer: mapCustomer(row.customer, row.companyId),
     status: row.status,
     items: row.items.map(mapOrderItem),
     createdAt: row.createdAt,
@@ -160,76 +162,66 @@ function mapOrder(row: RawOrderWithRelations): Order {
   };
 }
 
-
-
-// Usado para listagens
-// carregar os produtos na listagem não é necessário
 function mapOrderForListing(row: RawOrderForListing): OrderListDTO {
   return {
     id: row.id,
+    companyId: row.companyId,
     total: Number(row.total),
-    customer: mapCustomer(row.customer),
+    customer: mapCustomer(row.customer, row.companyId),
     status: row.status,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
 }
 
-
 /**
- * Rota: /order (destaca pedidos pendentes e mantém os demais logo abaixo)
+ * Rota: /gestor/orders (destaca pedidos pendentes e mantém os demais logo abaixo)
  */
-export async function listOrdersService(): Promise<GroupedOrders> {
+export async function listOrdersService(
+  companyId: string
+): Promise<GroupedOrders> {
   "use cache";
-  cacheLife("hours");
-  cacheTag("orders");
 
-  const client = postgres(process.env.DATABASE_URL!, {
-    prepare: false,
-    max: 1,
-    idle_timeout: 5,
+  cacheLife("hours");
+  cacheTag("orders", `orders:${companyId}`);
+
+  const rows = await db.query.orders.findMany({
+    where: eq(orders.companyId, companyId),
+    with: {
+      customer: true,
+    },
+    orderBy: [desc(orders.createdAt)],
   });
 
-  try {
-    const scopedDb = drizzle(client, { schema });
+  const all = rows.map(mapOrderForListing);
+  const pending: OrderListDTO[] = [];
+  const others: OrderListDTO[] = [];
 
-    const rows = await scopedDb.query.order.findMany({
-      with: {
-        customer: true,
-      },
-      orderBy: [desc(order.createdAt)],
-    });
-
-    const all = rows.map(mapOrderForListing);
-    const pending: OrderListDTO[] = [];
-    const others: OrderListDTO[] = [];
-
-    for (const current of all) {
-      if (current.status === "pending") {
-        pending.push(current);
-      } else {
-        others.push(current);
-      }
+  for (const current of all) {
+    if (current.status === "pending") {
+      pending.push(current);
+    } else {
+      others.push(current);
     }
-
-    return { pending, others, all };
-  } finally {
-    await client.end({ timeout: 5 });
   }
+
+  return { pending, others, all };
 }
 
 /**
- * Rota: /order/[orderId]
+ * Rota: /gestor/orders/[orderId]
  */
 export async function getOrderByIdService(
+  companyId: string,
   orderId: string
 ): Promise<Order | null> {
-  
   "use cache";
-  cacheTag("orders", `order-${orderId}`);
 
-  const row = await db.query.order.findFirst({
-    where: eq(order.id, orderId),
+  cacheLife("hours");
+  cacheTag("orders", `orders:${companyId}`, `order-${orderId}`);
+
+  const row = await db.query.orders.findFirst({
+    where: and(eq(orders.id, orderId), eq(orders.companyId, companyId)),
     with: {
       customer: true,
       items: {
@@ -250,14 +242,13 @@ export async function getOrderByIdService(
   return row ? mapOrder(row) : null;
 }
 
-
 /**
- * Rota: /order/new (catálogo enxuto para seleção de produtos no formulário)
+ * Rota: /gestor/orders/new (catálogo enxuto para seleção de produtos no formulário)
  */
-export async function listAvailableOrderProductsService(): Promise<
-  OrderProductDTO[]
-> {
-  const allProducts = await listProductsService();
+export async function listAvailableOrderProductsService(
+  companyId: string
+): Promise<OrderProductDTO[]> {
+  const allProducts = await listProductsService(companyId);
 
   return allProducts
     .filter((product) => product.active && product.stockQuantity >= 1)
@@ -270,20 +261,20 @@ export async function listAvailableOrderProductsService(): Promise<
     }));
 }
 
-
-
 /**
- * Serviço helper para listar clientes disponíveis para o pedido
- * @returns 
+ * Helper para listar clientes disponíveis da distribuidora no formulário de pedido
  */
-export async function listSelectableCustomersService(): Promise<Customer[]> {
-  const allCustomers = await listCustomersService();
+export async function listSelectableCustomersService(
+  companyId: string
+): Promise<Customer[]> {
+  const allCustomers = await listCustomersService(companyId);
 
   return allCustomers
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
     .map((customer) => ({
       id: customer.id,
+      companyId: customer.companyId,
       name: customer.name,
       phone: customer.phone ?? "",
       street: customer.address.street,
@@ -293,12 +284,12 @@ export async function listSelectableCustomersService(): Promise<Customer[]> {
     }));
 }
 
-
-
 /**
- * Rota: /order/new (reutiliza cliente existente ou cria um novo na mesma transação)
+ * Rota: /gestor/orders/new (reutiliza cliente existente ou cria um novo na mesma transação)
  */
-export async function createOrderService(data: CreateOrderDTO): Promise<Order> {
+export async function createOrderService(
+  data: WithCompanyId<CreateOrderDTO>
+): Promise<Order> {
   return db.transaction(async (tx) => {
     let existingCustomer: NonNullable<RawOrderWithRelations["customer"]> | null =
       null;
@@ -307,6 +298,7 @@ export async function createOrderService(data: CreateOrderDTO): Promise<Order> {
       const [found] = await tx
         .select({
           id: customers.id,
+          companyId: customers.companyId,
           name: customers.name,
           phone: customers.phone,
           street: customers.street,
@@ -315,7 +307,12 @@ export async function createOrderService(data: CreateOrderDTO): Promise<Order> {
           complement: customers.complement,
         })
         .from(customers)
-        .where(eq(customers.id, data.customerId))
+        .where(
+          and(
+            eq(customers.id, data.customerId),
+            eq(customers.companyId, data.companyId)
+          )
+        )
         .limit(1);
 
       if (!found) {
@@ -336,7 +333,12 @@ export async function createOrderService(data: CreateOrderDTO): Promise<Order> {
         active: products.active,
       })
       .from(products)
-      .where(inArray(products.id, productIds));
+      .where(
+        and(
+          inArray(products.id, productIds),
+          eq(products.companyId, data.companyId)
+        )
+      );
 
     const catalogMap = new Map(catalogRows.map((row) => [row.id, row]));
 
@@ -364,6 +366,7 @@ export async function createOrderService(data: CreateOrderDTO): Promise<Order> {
         .where(
           and(
             eq(products.id, item.productId),
+            eq(products.companyId, data.companyId),
             gte(products.stockQuantity, item.quantity)
           )
         )
@@ -384,7 +387,7 @@ export async function createOrderService(data: CreateOrderDTO): Promise<Order> {
           id: catalogProduct.id,
           name: catalogProduct.name,
           salePrice: Number(catalogProduct.salePrice),
-          stockQuantity: catalogProduct.stockQuantity
+          stockQuantity: catalogProduct.stockQuantity,
         },
         quantity: item.quantity,
         subtotalCents,
@@ -397,6 +400,7 @@ export async function createOrderService(data: CreateOrderDTO): Promise<Order> {
       const [createdCustomer] = await tx
         .insert(customers)
         .values({
+          companyId: data.companyId,
           name: data.customer!.name,
           phone: data.customer!.phone,
           street: data.customer!.street,
@@ -406,6 +410,7 @@ export async function createOrderService(data: CreateOrderDTO): Promise<Order> {
         })
         .returning({
           id: customers.id,
+          companyId: customers.companyId,
           name: customers.name,
           phone: customers.phone,
           street: customers.street,
@@ -422,8 +427,9 @@ export async function createOrderService(data: CreateOrderDTO): Promise<Order> {
     }
 
     const [createdOrder] = await tx
-      .insert(order)
+      .insert(orders)
       .values({
+        companyId: data.companyId,
         customerId: resolvedCustomer.id,
         status: "pending",
         total: centsToMoneyString(totalCents),
@@ -459,8 +465,9 @@ export async function createOrderService(data: CreateOrderDTO): Promise<Order> {
 
     return {
       id: createdOrder.id,
+      companyId: createdOrder.companyId,
       total: Number(createdOrder.total),
-      customer: mapCustomer(resolvedCustomer),
+      customer: mapCustomer(resolvedCustomer, createdOrder.companyId),
       status: createdOrder.status,
       items: hydratedItems,
       createdAt: createdOrder.createdAt,
@@ -469,18 +476,18 @@ export async function createOrderService(data: CreateOrderDTO): Promise<Order> {
   });
 }
 
-
-
-
 /**
- * Rota: /order/[orderId] e ações rápidas em /order
+ * Rota: /gestor/orders/[orderId] e ações rápidas em /gestor/orders
  */
 export async function updateOrderStatusService(
-  data: UpdateOrderStatusDTO
+  data: WithCompanyId<UpdateOrderStatusDTO>
 ): Promise<Order | null> {
   const updatedId = await db.transaction(async (tx) => {
-    const existing = await tx.query.order.findFirst({
-      where: eq(order.id, data.orderId),
+    const existing = await tx.query.orders.findFirst({
+      where: and(
+        eq(orders.id, data.orderId),
+        eq(orders.companyId, data.companyId)
+      ),
       with: {
         items: {
           columns: {
@@ -506,11 +513,13 @@ export async function updateOrderStatusService(
     }
 
     await tx
-      .update(order)
+      .update(orders)
       .set({ status: data.status })
-      .where(eq(order.id, existing.id));
+      .where(
+        and(eq(orders.id, existing.id), eq(orders.companyId, data.companyId))
+      );
 
-      // Caso o pedido seja cancelado, o estoque é reposto de imediato
+    // Caso o pedido seja cancelado, o estoque é reposto na mesma distribuidora
     if (data.status === "cancelled") {
       for (const item of existing.items) {
         if (!item.productId) continue;
@@ -520,7 +529,12 @@ export async function updateOrderStatusService(
           .set({
             stockQuantity: sql`${products.stockQuantity} + ${item.quantity}`,
           })
-          .where(eq(products.id, item.productId));
+          .where(
+            and(
+              eq(products.id, item.productId),
+              eq(products.companyId, data.companyId)
+            )
+          );
       }
     }
 
@@ -531,20 +545,19 @@ export async function updateOrderStatusService(
     return null;
   }
 
-  return getOrderByIdService(updatedId);
+  return getOrderByIdService(data.companyId, updatedId);
 }
-
-
 
 /**
  * Exclusão de pedido (repõe estoque se ainda estiver pendente)
  */
 export async function deleteOrderService(
+  companyId: string,
   orderId: string
 ): Promise<{ id: string } | null> {
   return db.transaction(async (tx) => {
-    const existing = await tx.query.order.findFirst({
-      where: eq(order.id, orderId),
+    const existing = await tx.query.orders.findFirst({
+      where: and(eq(orders.id, orderId), eq(orders.companyId, companyId)),
       with: {
         items: {
           columns: {
@@ -568,14 +581,19 @@ export async function deleteOrderService(
           .set({
             stockQuantity: sql`${products.stockQuantity} + ${item.quantity}`,
           })
-          .where(eq(products.id, item.productId));
+          .where(
+            and(
+              eq(products.id, item.productId),
+              eq(products.companyId, companyId)
+            )
+          );
       }
     }
 
     const [deleted] = await tx
-      .delete(order)
-      .where(eq(order.id, orderId))
-      .returning({ id: order.id });
+      .delete(orders)
+      .where(and(eq(orders.id, orderId), eq(orders.companyId, companyId)))
+      .returning({ id: orders.id });
 
     return deleted ?? null;
   });

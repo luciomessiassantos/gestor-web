@@ -1,12 +1,10 @@
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/drizzle";
-import { order, orderItems, products } from "@/drizzle/schema";
-import { CreateProductDTO, DeleteProductDTO } from "@/schemas";
+import { orders, orderItems, products } from "@/drizzle/schema";
+import type { CreateProductDTO, DeleteProductDTO } from "@/schemas";
+import type { WithCompanyId } from "@/types";
 import { filesService } from "./files.service";
-import { cacheLife, cacheTag, updateTag } from "next/cache";
-import postgres from "postgres";
-import { drizzle } from "drizzle-orm/postgres-js";
-import * as schema from "@/drizzle/schema"
 
 export type ProductRecord = typeof products.$inferSelect;
 
@@ -27,48 +25,28 @@ export type DeleteProductResult = {
   deletedOrdersCount: number;
 };
 
-
-export async function listProductsService(): Promise<ProductRecord[]> {
+export async function listProductsService(
+  companyId: string
+): Promise<ProductRecord[]> {
   "use cache";
+
   cacheLife("hours");
-  cacheTag("products");
+  cacheTag("products", `products:${companyId}`);
 
-  const client = postgres(process.env.DATABASE_URL!, {
-    prepare: false,
-    max: 1,
-    idle_timeout: 5,
-  });
-
-  try {
-    const scopedDb = drizzle(client, { schema });
-
-    return await scopedDb
-      .select({
-        id: products.id,
-        name: products.name,
-        description: products.description,
-        images: products.images,
-        purchasePrice: products.purchasePrice,
-        salePrice: products.salePrice,
-        stockQuantity: products.stockQuantity,
-        active: products.active,
-        createdAt: products.createdAt,
-        updatedAt: products.updatedAt
-      })
-      .from(products)
-      .orderBy(desc(products.createdAt));
-  } finally {
-    await client.end({ timeout: 5 });
-  }
+  return db
+    .select()
+    .from(products)
+    .where(eq(products.companyId, companyId))
+    .orderBy(desc(products.createdAt));
 }
 
-
 export async function createProductService(
-  data: CreateProductDTO
+  data: WithCompanyId<CreateProductDTO>
 ): Promise<ProductRecord> {
   const [createdProduct] = await db
     .insert(products)
     .values({
+      companyId: data.companyId,
       name: data.name,
       description: data.description,
       images: data.images,
@@ -87,38 +65,42 @@ export async function createProductService(
 }
 
 export async function getProductById(
+  companyId: string,
   id: string
-) {
-  const product = await db
+): Promise<ProductRecord> {
+  const [product] = await db
     .select()
     .from(products)
-    .where(eq(products.id, id));
+    .where(and(eq(products.id, id), eq(products.companyId, companyId)))
+    .limit(1);
 
-  if (!product[0]) throw new Error("Produto não encontrado.");
+  if (!product) {
+    throw new Error("Produto não encontrado.");
+  }
 
-  return product[0];
+  return product;
 }
 
-
 export async function updateProductService(
-  data: ProductUpdateRecord
+  data: WithCompanyId<ProductUpdateRecord>
 ): Promise<ProductRecord> {
-  const product = await db
+  const [product] = await db
     .select()
     .from(products)
-    .where(eq(products.id, data.id));
+    .where(and(eq(products.id, data.id), eq(products.companyId, data.companyId)))
+    .limit(1);
 
-  if (!product[0]) throw new Error("Produto não encontrado.");
+  if (!product) {
+    throw new Error("Produto não encontrado.");
+  }
 
-  const currentImages = product[0].images;
   let hasImageChanges = false;
+  let nextImages = [...product.images];
 
   const imagesToRemove =
     data.imagesToRemove?.filter((url) => url.trim().length > 0) ?? [];
   const imagesToAdd =
     data.imagesToAdd?.filter((url) => url.trim().length > 0) ?? [];
-
-  let nextImages = currentImages;
 
   if (imagesToRemove.length > 0) {
     const removeSet = new Set(imagesToRemove);
@@ -142,7 +124,7 @@ export async function updateProductService(
       stockQuantity: data.stockQuantity,
       active: data.active,
     })
-    .where(eq(products.id, data.id))
+    .where(and(eq(products.id, data.id), eq(products.companyId, data.companyId)))
     .returning();
 
   if (!updatedProduct) {
@@ -152,9 +134,8 @@ export async function updateProductService(
   return updatedProduct;
 }
 
-
 export async function deleteProductService(
-  data: DeleteProductDTO
+  data: WithCompanyId<DeleteProductDTO>
 ): Promise<DeleteProductResult | null> {
   const txResult = await db.transaction(async (tx) => {
     let orderIdsToDelete: string[] = [];
@@ -170,7 +151,12 @@ export async function deleteProductService(
 
     const [deletedProduct] = await tx
       .delete(products)
-      .where(eq(products.id, data.productId))
+      .where(
+        and(
+          eq(products.id, data.productId),
+          eq(products.companyId, data.companyId)
+        )
+      )
       .returning({
         id: products.id,
         images: products.images,
@@ -181,8 +167,14 @@ export async function deleteProductService(
     }
 
     if (orderIdsToDelete.length > 0) {
-      // Como order_items.order_id usa ON DELETE CASCADE, os itens vão junto
-      await tx.delete(order).where(inArray(order.id, orderIdsToDelete));
+      await tx
+        .delete(orders)
+        .where(
+          and(
+            inArray(orders.id, orderIdsToDelete),
+            eq(orders.companyId, data.companyId)
+          )
+        );
     }
 
     return {

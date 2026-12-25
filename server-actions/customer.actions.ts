@@ -1,20 +1,27 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import z from 'zod'
+import { revalidatePath, updateTag } from "next/cache";
+import z from "zod";
+import { requireCompanyId, TenantContextError } from "@/lib/tenant";
+import {
+  type CreateCustomerInput,
+  createCustomerSchema,
+  customerIdSchema,
+  type DeleteCustomerInput,
+  deleteCustomerSchema,
+  type UpdateCustomerInput,
+  updateCustomerSchema,
+} from "@/schemas";
 import {
   createCustomerService,
-  CustomerDTO,
-  DeleteCustomerResult,
+  type CustomerDTO,
+  type DeleteCustomerResult,
   deleteCustomerService,
   getCustomerByIdService,
   listCustomersService,
   updateCustomerService,
 } from "@/services/customer.service";
-import { CreateCustomerInput, createCustomerSchema, customerIdSchema, DeleteCustomerInput, deleteCustomerSchema, UpdateCustomerInput, updateCustomerSchema } from "@/schemas";
-import { ActionResult } from "@/types";
-
-
+import type { ActionResult } from "@/types";
 
 export async function createCustomerAction(
   input: CreateCustomerInput
@@ -30,11 +37,21 @@ export async function createCustomerAction(
   }
 
   try {
-    const customer = await createCustomerService(parsed.data);
+    const companyId = await requireCompanyId();
+    const customer = await createCustomerService({
+      ...parsed.data,
+      companyId,
+    });
+
+    updateTag(`customers:${companyId}`);
     revalidatePath("/gestor/customers");
 
     return { success: true, data: customer };
   } catch (error) {
+    if (error instanceof TenantContextError) {
+      return { success: false, message: error.message };
+    }
+
     console.error("[createCustomerAction]:", error);
     return {
       success: false,
@@ -47,9 +64,15 @@ export async function listCustomersAction(
   search?: string
 ): Promise<ActionResult<CustomerDTO[]>> {
   try {
-    const data = await listCustomersService(search);
+    const companyId = await requireCompanyId();
+    const data = await listCustomersService(companyId, search);
+
     return { success: true, data };
   } catch (error) {
+    if (error instanceof TenantContextError) {
+      return { success: false, message: error.message };
+    }
+
     console.error("[listCustomersAction]:", error);
     return {
       success: false,
@@ -71,7 +94,8 @@ export async function getCustomerByIdAction(
   }
 
   try {
-    const customer = await getCustomerByIdService(parsedId.data);
+    const companyId = await requireCompanyId();
+    const customer = await getCustomerByIdService(companyId, parsedId.data);
 
     if (!customer) {
       return {
@@ -82,6 +106,10 @@ export async function getCustomerByIdAction(
 
     return { success: true, data: customer };
   } catch (error) {
+    if (error instanceof TenantContextError) {
+      return { success: false, message: error.message };
+    }
+
     console.error("[getCustomerByIdAction]:", error);
     return {
       success: false,
@@ -104,7 +132,11 @@ export async function updateCustomerAction(
   }
 
   try {
-    const updated = await updateCustomerService(parsed.data);
+    const companyId = await requireCompanyId();
+    const updated = await updateCustomerService({
+      ...parsed.data,
+      companyId,
+    });
 
     if (!updated) {
       return {
@@ -113,11 +145,17 @@ export async function updateCustomerAction(
       };
     }
 
+    updateTag(`customers:${companyId}`);
+    updateTag(`orders:${companyId}`);
     revalidatePath("/gestor/customers");
     revalidatePath("/gestor/orders");
 
     return { success: true, data: updated };
   } catch (error) {
+    if (error instanceof TenantContextError) {
+      return { success: false, message: error.message };
+    }
+
     console.error("[updateCustomerAction]:", error);
     return {
       success: false,
@@ -125,7 +163,6 @@ export async function updateCustomerAction(
     };
   }
 }
-
 
 export async function deleteCustomerAction(
   input: DeleteCustomerInput
@@ -141,7 +178,11 @@ export async function deleteCustomerAction(
   }
 
   try {
-    const result = await deleteCustomerService(parsed.data);
+    const companyId = await requireCompanyId();
+    const result = await deleteCustomerService({
+      ...parsed.data,
+      companyId,
+    });
 
     if (!result) {
       return {
@@ -150,6 +191,10 @@ export async function deleteCustomerAction(
       };
     }
 
+    updateTag(`customers:${companyId}`);
+    if (result.deletedOrdersCount > 0) {
+      updateTag(`orders:${companyId}`);
+    }
     revalidatePath("/gestor/customers");
     revalidatePath("/gestor/orders");
 
@@ -158,8 +203,11 @@ export async function deleteCustomerAction(
       data: result,
     };
   } catch (error) {
-    console.error("[deleteCustomerAction]:", error);
+    if (error instanceof TenantContextError) {
+      return { success: false, message: error.message };
+    }
 
+    console.error("[deleteCustomerAction]:", error);
     return {
       success: false,
       message: "Erro interno ao remover o cliente. Tente novamente.",

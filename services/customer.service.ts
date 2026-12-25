@@ -1,15 +1,22 @@
-import { db } from "@/drizzle";
-import { customers, order } from "@/drizzle/schema";
-import { AddressVO, CreateCustomerDTO, DeleteCustomerDTO, UpdateCustomerDTO } from "@/schemas";
-import { desc, eq, ilike, or } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
+import { db } from "@/drizzle";
+import { customers, orders } from "@/drizzle/schema";
+import type {
+  AddressVO,
+  CreateCustomerDTO,
+  DeleteCustomerDTO,
+  UpdateCustomerDTO,
+} from "@/schemas";
+import type { WithCompanyId } from "@/types";
 
 type CustomerRow = typeof customers.$inferSelect;
 
 export type CustomerDTO = {
   id: string;
+  companyId: string;
   name: string;
-  phone: string | null;
+  phone: string;
   address: AddressVO;
   createdAt: Date;
   updatedAt: Date;
@@ -23,6 +30,7 @@ export type DeleteCustomerResult = {
 function toCustomerDTO(row: CustomerRow): CustomerDTO {
   return {
     id: row.id,
+    companyId: row.companyId,
     name: row.name,
     phone: row.phone,
     address: {
@@ -32,16 +40,17 @@ function toCustomerDTO(row: CustomerRow): CustomerDTO {
       complement: row.complement,
     },
     createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    updatedAt: row.updatedAt
   };
 }
 
 export async function createCustomerService(
-  data: CreateCustomerDTO
+  data: WithCompanyId<CreateCustomerDTO>
 ): Promise<CustomerDTO> {
   const [created] = await db
     .insert(customers)
     .values({
+      companyId: data.companyId,
       name: data.name,
       phone: data.phone ?? null,
       street: data.address.street,
@@ -58,24 +67,28 @@ export async function createCustomerService(
   return toCustomerDTO(created);
 }
 
-export async function listAllCustomersCached(): Promise<CustomerDTO[]> {
+export async function listAllCustomersCached(
+  companyId: string
+): Promise<CustomerDTO[]> {
   "use cache";
-  
+
   cacheLife("hours");
-  cacheTag("customers");
+  cacheTag("customers", `customers:${companyId}`);
 
   const rows = await db
     .select()
     .from(customers)
+    .where(eq(customers.companyId, companyId))
     .orderBy(desc(customers.createdAt));
 
   return rows.map(toCustomerDTO);
 }
 
 export async function listCustomersService(
+  companyId: string,
   search?: string
 ): Promise<CustomerDTO[]> {
-  const allCustomers = await listAllCustomersCached();
+  const allCustomers = await listAllCustomersCached(companyId);
   const term = search?.trim().toLowerCase();
 
   if (!term) return allCustomers;
@@ -88,26 +101,26 @@ export async function listCustomersService(
   );
 }
 
-
 export async function getCustomerByIdService(
+  companyId: string,
   id: string
 ): Promise<CustomerDTO | null> {
   const [row] = await db
     .select()
     .from(customers)
-    .where(eq(customers.id, id))
+    .where(and(eq(customers.id, id), eq(customers.companyId, companyId)))
     .limit(1);
 
   return row ? toCustomerDTO(row) : null;
 }
 
 export async function updateCustomerService(
-  data: UpdateCustomerDTO
+  data: WithCompanyId<UpdateCustomerDTO>
 ): Promise<CustomerDTO | null> {
   const patch: Partial<typeof customers.$inferInsert> = {};
 
   if (data.name !== undefined) patch.name = data.name;
-  if (data.phone !== undefined) patch.phone = data.phone;
+  if (data.phone !== null) patch.phone = data.phone;
 
   if (data.address) {
     if (data.address.street !== undefined) patch.street = data.address.street;
@@ -121,37 +134,48 @@ export async function updateCustomerService(
   }
 
   if (Object.keys(patch).length === 0) {
-    return getCustomerByIdService(data.id);
+    return getCustomerByIdService(data.companyId, data.id);
   }
 
   const [updated] = await db
     .update(customers)
     .set(patch)
-    .where(eq(customers.id, data.id))
+    .where(
+      and(eq(customers.id, data.id), eq(customers.companyId, data.companyId))
+    )
     .returning();
 
   return updated ? toCustomerDTO(updated) : null;
 }
 
-
 export async function deleteCustomerService(
-  data: DeleteCustomerDTO
+  data: WithCompanyId<DeleteCustomerDTO>
 ): Promise<DeleteCustomerResult | null> {
   return db.transaction(async (tx) => {
     let deletedOrdersCount = 0;
 
     if (data.deleteOrderHistory) {
       const deletedOrders = await tx
-        .delete(order)
-        .where(eq(order.customerId, data.customerId))
-        .returning({ id: order.id });
+        .delete(orders)
+        .where(
+          and(
+            eq(orders.customerId, data.customerId),
+            eq(orders.companyId, data.companyId)
+          )
+        )
+        .returning({ id: orders.id });
 
       deletedOrdersCount = deletedOrders.length;
     }
 
     const [deletedCustomer] = await tx
       .delete(customers)
-      .where(eq(customers.id, data.customerId))
+      .where(
+        and(
+          eq(customers.id, data.customerId),
+          eq(customers.companyId, data.companyId)
+        )
+      )
       .returning({ id: customers.id });
 
     if (!deletedCustomer) {

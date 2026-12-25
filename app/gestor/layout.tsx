@@ -1,31 +1,26 @@
-import { GestorHeader } from "@/components/molecules/gestor-header";
-import { AppSidebar } from "@/components/molecules/gestor-sidebar";
-import { SidebarProvider } from "@/components/ui/sidebar";
-import { authOptions } from "@/lib/auth";
-import { getServerSession } from "next-auth";
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense } from "react";
-
+import { getServerSession } from "next-auth";
+import { Toaster } from "@/components/ui/sonner";
+import { authOptions } from "@/lib/auth";
 
 async function GestorAuthGuard({ children }: { children: React.ReactNode }) {
   await connection();
   const session = await getServerSession(authOptions);
 
-  if (!session) {
+  if (!session?.user?.id) {
     redirect("/login");
   }
 
   return <>{children}</>;
 }
 
-
-
-
-export default async function GestorLayout({ children }: LayoutProps<"/">) {
-
-
-
+export default function GestorLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <Suspense
       fallback={
@@ -34,18 +29,9 @@ export default async function GestorLayout({ children }: LayoutProps<"/">) {
         </div>
       }
     >
-      <GestorAuthGuard> 
-        <SidebarProvider>
-            <div className="flex h-svh w-full overflow-hidden">
-                <AppSidebar />
-                <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-                <GestorHeader />
-                <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-                    {children}
-                </main>
-                </div>
-            </div>
-        </SidebarProvider>
+      <GestorAuthGuard>
+        {children}
+        <Toaster />
       </GestorAuthGuard>
     </Suspense>
   );

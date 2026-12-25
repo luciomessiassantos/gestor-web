@@ -1,7 +1,21 @@
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
+import { DrizzleAdapter } from "@auth/drizzle-adapter";
+import { accounts, sessions, users, verificationTokens } from "@/drizzle/schema";
+import { db } from "@/drizzle";
+import { Adapter } from "next-auth/adapters";
+import { eq } from "drizzle-orm";
+import { compare } from "bcrypt-ts";
 
 export const authOptions: NextAuthOptions = {
+
+  adapter: DrizzleAdapter(db, {
+    usersTable: users,
+    accountsTable: accounts,
+    sessionsTable: sessions,
+    verificationTokensTable: verificationTokens,
+  }) as Adapter,
+
   session: {
     strategy: "jwt",
     maxAge: 60 * 60 * 12, // 12 horas (turno operacional)
@@ -17,26 +31,32 @@ export const authOptions: NextAuthOptions = {
         password: { label: "Senha", type: "password" },
       },
       async authorize(credentials) {
-        const email = credentials?.email?.trim().toLowerCase();
-        const password = credentials?.password;
-
-        if (!email || !password) return null;
-
-        const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-        const adminPassword = process.env.ADMIN_PASSWORD;
-
-        // Para o MVP, valida contra o acesso administrativo configurado no ambiente.
-        // Pós-demo: substituir ou complementar com consulta na tabela `users` via Drizzle.
-        if (adminEmail && adminPassword && email === adminEmail && password === adminPassword) {
-          return {
-            id: "admin-mvp",
-            name: "Gestor",
-            email: adminEmail,
-            role: "admin",
-          };
+        if (!credentials?.email || !credentials?.password) {
+          return null;
         }
 
-        return null;
+        const [user] = await db
+          .select()
+          .from(users)
+          .where(eq(users.email, credentials.email))
+          .limit(1);
+
+        if (!user || !user.passwordHash) {
+          return null;
+        }
+
+        const isValidPassword = await compare(credentials.password, user.passwordHash);
+
+        if (!isValidPassword) {
+          return null;
+        }
+
+        return {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        };
       },
     }),
   ],

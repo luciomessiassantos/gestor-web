@@ -1,32 +1,34 @@
 "use server";
 
+import { revalidatePath, updateTag } from "next/cache";
+import z from "zod";
+import { requireCompanyId, TenantContextError } from "@/lib/tenant";
 import {
-  CreateProductInput,
-  DeleteProductInput,
-  UpdateProductInput,
+  type CreateProductInput,
   createProductSchema,
+  type DeleteProductInput,
   deleteProductSchema,
+  type UpdateProductInput,
   updateProductSchema,
 } from "@/schemas";
 import { filesService } from "@/services/files.service";
 import {
-  DeleteProductResult,
-  ProductRecord,
   createProductService,
+  type DeleteProductResult,
   deleteProductService,
+  type ProductRecord,
   updateProductService,
 } from "@/services/products.service";
-import { ActionResult } from "@/types";
-import { revalidatePath, updateTag } from "next/cache";
-import z from "zod";
+import type { ActionResult } from "@/types";
 
 export async function getProductImageUrlsAction(
   paths: string[]
 ): Promise<string[]> {
   if (paths.length === 0) return [];
+
+  await requireCompanyId();
   return filesService.getPublicUrls(paths);
 }
-
 
 export async function createProductAction(
   input: CreateProductInput
@@ -42,28 +44,26 @@ export async function createProductAction(
   }
 
   try {
-    // const product = await createProductService(parsed.data);
+    const companyId = await requireCompanyId();
 
-    // revalidatePath("/gestor/products");
+    const product = await createProductService({
+      ...parsed.data,
+      companyId,
+    });
 
-
-    console.time("[createProduct] db-insert");
-    const product = await createProductService(parsed.data);
-    console.timeEnd("[createProduct] db-insert");
-
-    console.time("[createProduct] revalidate");
-    updateTag("products");
+    updateTag(`products:${companyId}`);
     revalidatePath("/gestor/products");
-    console.timeEnd("[createProduct] revalidate");
 
     return {
       success: true,
       data: product,
     };
   } catch (error) {
-    console.error("[createProductAction]:", error);
+    if (error instanceof TenantContextError) {
+      return { success: false, message: error.message };
+    }
 
-    
+    console.error("[createProductAction]:", error);
     return {
       success: false,
       message: "Erro interno ao cadastrar o produto. Tente novamente.",
@@ -85,11 +85,10 @@ export async function updateProductAction(
   }
 
   try {
-    if (parsed.data.imagesToRemove.length > 0) {
-      await filesService.deleteByPublicUrls(parsed.data.imagesToRemove);
-    }
+    const companyId = await requireCompanyId();
 
     const product = await updateProductService({
+      companyId,
       id: parsed.data.id,
       name: parsed.data.name,
       description: parsed.data.description,
@@ -107,23 +106,45 @@ export async function updateProductAction(
       active: parsed.data.active,
     });
 
-    revalidatePath("/gestor/products");
+    if (parsed.data.imagesToRemove.length > 0) {
+      try {
+        await filesService.deleteByPublicUrls(parsed.data.imagesToRemove);
+      } catch (storageError) {
+        console.error(
+          "[updateProductAction] Falha ao remover imagens antigas no Storage:",
+          storageError
+        );
+      }
+    }
 
-    updateTag("products");
+    updateTag(`products:${companyId}`);
+    updateTag(`orders:${companyId}`);
+    revalidatePath("/gestor/products");
+    revalidatePath("/gestor/orders");
+
     return {
       success: true,
       data: product,
     };
   } catch (error) {
-    console.error("[updateProductAction]:", error);
+    if (error instanceof TenantContextError) {
+      return { success: false, message: error.message };
+    }
 
+    if (
+      error instanceof Error &&
+      error.message === "Produto não encontrado."
+    ) {
+      return { success: false, message: error.message };
+    }
+
+    console.error("[updateProductAction]:", error);
     return {
       success: false,
       message: "Erro interno ao atualizar o produto. Tente novamente.",
     };
   }
 }
-
 
 export async function deleteProductAction(
   input: DeleteProductInput
@@ -139,7 +160,12 @@ export async function deleteProductAction(
   }
 
   try {
-    const result = await deleteProductService(parsed.data);
+    const companyId = await requireCompanyId();
+
+    const result = await deleteProductService({
+      ...parsed.data,
+      companyId,
+    });
 
     if (!result) {
       return {
@@ -148,19 +174,24 @@ export async function deleteProductAction(
       };
     }
 
+    updateTag(`products:${companyId}`);
     revalidatePath("/gestor/products");
+
     if (result.deletedOrdersCount > 0) {
+      updateTag(`orders:${companyId}`);
       revalidatePath("/gestor/orders");
     }
 
-    updateTag("products");
     return {
       success: true,
       data: result,
     };
   } catch (error) {
-    console.error("[deleteProductAction]:", error);
+    if (error instanceof TenantContextError) {
+      return { success: false, message: error.message };
+    }
 
+    console.error("[deleteProductAction]:", error);
     return {
       success: false,
       message: "Erro interno ao remover o produto. Tente novamente.",

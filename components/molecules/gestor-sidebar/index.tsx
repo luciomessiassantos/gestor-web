@@ -3,17 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ArrowLeftRight,
   Boxes,
   ClipboardList,
-  DollarSignIcon,
   Home,
   Package,
-  ReceiptText,
   type LucideIcon,
 } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
@@ -39,60 +39,70 @@ type NavItem = {
   items?: NavSubItem[];
 };
 
-const navItems: NavItem[] = [
-  {
-    title: "Página inicial",
-    url: "/gestor",
-    icon: Home,
-  },
-  {
-    title: "Produtos",
-    url: "/gestor/products",
-    icon: Package,
-    items: [
-      {
-        title: "Tabela",
-        url: "/gestor/products",
-        exclude: ["/gestor/products/new"],
-      },
-      {
-        title: "Criar Produto",
-        url: "/gestor/products/new",
-      },
-    ],
-  },
-  {
-    title: "Pedidos",
-    url: "/gestor/orders",
-    icon: ClipboardList,
-    items: [
-      {
-        title: "Lista",
-        url: "/gestor/orders",
-        exclude: ["/gestor/orders/new"],
-      },
-      {
-        title: "Criar Pedido",
-        url: "/gestor/orders/new",
-      },
-    ],
-  },
-  // {
-  //   title: "Financeiro",
-  //   url: "/gestor/finance",
-  //   icon: DollarSignIcon,
-  //   items: [
-  //     {
-  //       title: "Nota Fiscal",
-  //       url: "/gestor/finance/note",
-  //     },
-  //   ],
-  // },
-];
+type AppSidebarProps = React.ComponentProps<typeof Sidebar> & {
+  company: {
+    id: string;
+    name: string;
+  };
+};
+
+function buildNavItems(basePath: string): NavItem[] {
+  return [
+    {
+      title: "Página inicial",
+      url: basePath,
+      icon: Home,
+    },
+    {
+      title: "Produtos",
+      url: `${basePath}/products`,
+      icon: Package,
+      items: [
+        {
+          title: "Tabela",
+          url: `${basePath}/products`,
+          exclude: [`${basePath}/products/new`],
+        },
+        {
+          title: "Criar Produto",
+          url: `${basePath}/products/new`,
+        },
+      ],
+    },
+    {
+      title: "Pedidos",
+      url: `${basePath}/orders`,
+      icon: ClipboardList,
+      items: [
+        {
+          title: "Lista",
+          url: `${basePath}/orders`,
+          exclude: [`${basePath}/orders/new`],
+        },
+        {
+          title: "Criar Pedido",
+          url: `${basePath}/orders/new`,
+        },
+      ],
+    },
+    // {
+    //   title: "Financeiro",
+    //   url: `${basePath}/finance`,
+    //   icon: DollarSignIcon,
+    //   items: [
+    //     {
+    //       title: "Nota Fiscal",
+    //       url: `${basePath}/finance/note`,
+    //     },
+    //   ],
+    // },
+  ];
+}
 
 function isRouteActive(
   pathname: string,
   url: string,
+  basePath: string,
   exclude?: string[]
 ): boolean {
   const normalizedPath =
@@ -104,7 +114,7 @@ function isRouteActive(
     return true;
   }
 
-  if (url === "/gestor") {
+  if (url === basePath) {
     return false;
   }
 
@@ -115,10 +125,10 @@ function isRouteActive(
   return normalizedPath.startsWith(`${url}/`);
 }
 
-export function AppSidebar({
-  ...props
-}: React.ComponentProps<typeof Sidebar>) {
+export function AppSidebar({ company, ...props }: AppSidebarProps) {
   const pathname = usePathname();
+  const basePath = `/gestor/${company.id}`;
+  const navItems = buildNavItems(basePath);
 
   return (
     <Sidebar collapsible="icon" {...props}>
@@ -127,8 +137,8 @@ export function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton
               size="lg"
-              tooltip="Gestor"
-              render={<Link href="/gestor" />}
+              tooltip={company.name}
+              render={<Link href={basePath} />}
             >
               <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg">
                 <Boxes className="size-4" />
@@ -136,7 +146,7 @@ export function AppSidebar({
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-semibold">Gestor</span>
                 <span className="text-muted-foreground truncate text-xs">
-                  Distribuidora
+                  {company.name}
                 </span>
               </div>
             </SidebarMenuButton>
@@ -152,9 +162,9 @@ export function AppSidebar({
                 const hasSubItems = Boolean(item.items?.length);
                 const isItemActive = hasSubItems
                   ? item.items!.some((sub) =>
-                      isRouteActive(pathname, sub.url, sub.exclude)
+                      isRouteActive(pathname, sub.url, basePath, sub.exclude)
                     )
-                  : isRouteActive(pathname, item.url);
+                  : isRouteActive(pathname, item.url, basePath);
 
                 return (
                   <SidebarMenuItem key={item.title}>
@@ -175,6 +185,7 @@ export function AppSidebar({
                               isActive={isRouteActive(
                                 pathname,
                                 subItem.url,
+                                basePath,
                                 subItem.exclude
                               )}
                               render={<Link href={subItem.url} />}
@@ -192,6 +203,20 @@ export function AppSidebar({
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip="Trocar distribuidora"
+              render={<Link href="/gestor" />}
+            >
+              <ArrowLeftRight />
+              <span>Trocar distribuidora</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
 
       <SidebarRail />
     </Sidebar>
