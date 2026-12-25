@@ -1,14 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getServerSession } from "next-auth";
 import { z } from "zod";
+import { authOptions } from "@/lib/auth";
 import { renderPdfFromBuilder } from "@/lib/pdf/printer";
 import {
   DEFAULT_ORDER_PDF_TEMPLATE,
   ORDER_PDF_TEMPLATES,
   type OrderPdfTemplateId,
 } from "@/lib/pdf/registry";
+import { TenantContextError, requireCompanyId } from "@/lib/tenant";
 import { getOrderByIdService } from "@/services/order.service";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 
 type RouteContext = {
   params: Promise<{ orderId: string }>;
@@ -18,12 +19,33 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
   const { orderId } = await params;
   const session = await getServerSession(authOptions);
 
-  if(!session) {
-    return NextResponse.json({ message: "Não autorizado." }, { status: 401 })
+  if (!session?.user?.id) {
+    return NextResponse.json({ message: "Não autorizado." }, { status: 401 });
   }
 
   if (!z.uuid().safeParse(orderId).success) {
     return NextResponse.json({ message: "UUID inválido." }, { status: 400 });
+  }
+
+  const companyIdParam =
+    request.nextUrl.searchParams.get("companyId") ?? undefined;
+
+  if (companyIdParam && !z.uuid().safeParse(companyIdParam).success) {
+    return NextResponse.json(
+      { message: "ID da distribuidora inválido." },
+      { status: 400 }
+    );
+  }
+
+  let companyId: string;
+
+  try {
+    companyId = await requireCompanyId(companyIdParam);
+  } catch (error) {
+    if (error instanceof TenantContextError) {
+      return NextResponse.json({ message: error.message }, { status: 403 });
+    }
+    throw error;
   }
 
   const templateParam = request.nextUrl.searchParams.get("template");
@@ -32,9 +54,9 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
       ? (templateParam as OrderPdfTemplateId)
       : DEFAULT_ORDER_PDF_TEMPLATE;
 
-  const order = await getOrderByIdService(orderId);
+  const order = await getOrderByIdService(companyId, orderId);
+
   if (!order) {
-    console.log("Teste 344")
     return NextResponse.json(
       { message: "Pedido não encontrado." },
       { status: 404 }

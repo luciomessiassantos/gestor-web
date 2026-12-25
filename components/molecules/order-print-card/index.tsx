@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useParams } from "next/navigation";
 import { Eye, Loader2, PrinterIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -27,18 +28,26 @@ import {
 
 export type OrderPrintCardProps = {
   orderId: string;
+  companyId?: string;
 };
 
-export function OrderPrintCard({ orderId }: OrderPrintCardProps) {
+export function OrderPrintCard({ orderId, companyId }: OrderPrintCardProps) {
+  const params = useParams<{ companyId?: string }>();
   const [selectedTemplate, setSelectedTemplate] = useState<OrderPdfTemplateId>(
     DEFAULT_ORDER_PDF_TEMPLATE
   );
   const [previewOpen, setPreviewOpen] = useState(false);
   const { printPdf, isPrinting } = usePdfPrint();
 
+  const activeCompanyId = companyId ?? params?.companyId;
   const templates = Object.values(ORDER_PDF_TEMPLATES);
   const currentTemplateMeta = ORDER_PDF_TEMPLATES[selectedTemplate];
-  const pdfUrl = `/api/orders/${orderId}/pdf?template=${selectedTemplate}`;
+
+  const searchParams = new URLSearchParams({ template: selectedTemplate });
+  if (activeCompanyId) {
+    searchParams.set("companyId", activeCompanyId);
+  }
+  const pdfUrl = `/api/orders/${orderId}/pdf?${searchParams.toString()}`;
 
   return (
     <>
