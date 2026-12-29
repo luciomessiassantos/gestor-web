@@ -31,11 +31,14 @@ async function CompanyDashboardContent({
   params,
 }: CompanyDashboardPageProps) {
   const { companyId } = await params;
-  const company = await getAuthorizedCompany(companyId);
+  const membership = await getAuthorizedCompany(companyId);
 
-  if (!company) {
+  if (!membership) {
     notFound();
   }
+
+  const { company } = membership;
+
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6">

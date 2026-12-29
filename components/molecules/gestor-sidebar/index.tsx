@@ -5,17 +5,33 @@ import { usePathname } from "next/navigation";
 import {
   ArrowLeftRight,
   Boxes,
+  ChevronsUpDown,
   ClipboardList,
   Home,
   Package,
+  // Settings,
+  // UserCog,
   type LucideIcon,
 } from "lucide-react";
+import type { CompanyRecord, CompanyRole } from "@/drizzle/schema";
+import type { CompanyMembership } from "@/types";
+import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -40,13 +56,12 @@ type NavItem = {
 };
 
 type AppSidebarProps = React.ComponentProps<typeof Sidebar> & {
-  company: {
-    id: string;
-    name: string;
-  };
+  currentCompany: CompanyRecord;
+  role: CompanyRole;
+  memberships: CompanyMembership[];
 };
 
-function buildNavItems(basePath: string): NavItem[] {
+function buildOperationalItems(basePath: string): NavItem[] {
   return [
     {
       title: "Página inicial",
@@ -99,6 +114,21 @@ function buildNavItems(basePath: string): NavItem[] {
   ];
 }
 
+function buildAdminItems(_basePath: string): NavItem[] {
+  return [
+    // {
+    //   title: "Equipe & Acessos",
+    //   url: `${_basePath}/team`,
+    //   icon: UserCog,
+    // },
+    // {
+    //   title: "Configurações",
+    //   url: `${_basePath}/settings`,
+    //   icon: Settings,
+    // },
+  ];
+}
+
 function isRouteActive(
   pathname: string,
   url: string,
@@ -125,31 +155,89 @@ function isRouteActive(
   return normalizedPath.startsWith(`${url}/`);
 }
 
-export function AppSidebar({ company, ...props }: AppSidebarProps) {
+export function AppSidebar({
+  currentCompany,
+  role,
+  memberships,
+  ...props
+}: AppSidebarProps) {
   const pathname = usePathname();
-  const basePath = `/gestor/${company.id}`;
-  const navItems = buildNavItems(basePath);
+  const basePath = `/gestor/${currentCompany.id}`;
+  const isAdmin = role === "admin";
+
+  const operationalItems = buildOperationalItems(basePath);
+  const adminItems = buildAdminItems(basePath);
 
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              size="lg"
-              tooltip={company.name}
-              render={<Link href={basePath} />}
-            >
-              <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg">
-                <Boxes className="size-4" />
-              </div>
-              <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold">Gestor</span>
-                <span className="text-muted-foreground truncate text-xs">
-                  {company.name}
-                </span>
-              </div>
-            </SidebarMenuButton>
+            
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <SidebarMenuButton
+                    size="lg"
+                    tooltip={currentCompany.name}
+                    className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
+                  />
+                }
+              >
+                <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg">
+                  <Boxes className="size-4" />
+                </div>
+                <div className="grid flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-semibold">
+                    {currentCompany.name}
+                  </span>
+                  <span className="text-muted-foreground truncate text-xs">
+                    {isAdmin ? "Administrador" : "Operador"}
+                  </span>
+                </div>
+                <ChevronsUpDown className="ml-auto size-4 shrink-0" />
+              </DropdownMenuTrigger>
+
+                <DropdownMenuContent
+                align="start"
+                side="bottom"
+                sideOffset={4}
+                className="w-64 rounded-lg"
+              >
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="text-muted-foreground text-xs">
+                    Distribuidoras
+                  </DropdownMenuLabel>
+                  {memberships.map((item) => (
+                    <DropdownMenuItem
+                      key={item.company.id}
+                      render={
+                        <Link
+                          href={`/gestor/${item.company.id}`}
+                          className="flex w-full items-center justify-between gap-2"
+                        />
+                      }
+                    >
+                      <span className="truncate">{item.company.name}</span>
+                      <Badge
+                        variant={item.role === "admin" ? "default" : "outline"}
+                        className="shrink-0 text-[10px]"
+                      >
+                        {item.role === "admin" ? "Admin" : "Operador"}
+                      </Badge>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem render={<Link href="/gestor" />}>
+                  Ver todas as unidades
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+
+            </DropdownMenu>
+
+
+
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
@@ -158,7 +246,7 @@ export function AppSidebar({ company, ...props }: AppSidebarProps) {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {navItems.map((item) => {
+              {operationalItems.map((item) => {
                 const hasSubItems = Boolean(item.items?.length);
                 const isItemActive = hasSubItems
                   ? item.items!.some((sub) =>
@@ -202,6 +290,28 @@ export function AppSidebar({ company, ...props }: AppSidebarProps) {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+
+        {isAdmin && adminItems.length > 0 && (
+          <SidebarGroup>
+            <SidebarGroupLabel>Administração</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {adminItems.map((item) => (
+                  <SidebarMenuItem key={item.url}>
+                    <SidebarMenuButton
+                      tooltip={item.title}
+                      isActive={isRouteActive(pathname, item.url, basePath)}
+                      render={<Link href={item.url} />}
+                    >
+                      <item.icon />
+                      <span>{item.title}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
       </SidebarContent>
 
       <SidebarFooter>

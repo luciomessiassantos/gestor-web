@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+
+
 const GITHUB_REPO_URL = "https://github.com/luciomessiassantos/gestor-web";
 
 export default function Hero() {
@@ -19,7 +21,7 @@ export default function Hero() {
 
         <div className="mt-8 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row">
           <Button size="lg" className="w-full sm:w-auto">
-            <Link href="/login" className="flex items-center gap-1">
+            <Link href="/gestor" className="flex items-center gap-1">
               Entrar
               <ArrowRight className="ml-2 h-4 w-4" />
             </Link>

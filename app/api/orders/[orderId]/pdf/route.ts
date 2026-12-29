@@ -65,8 +65,8 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     );
   }
 
-  const company = await getAuthorizedCompany(companyId);
-  if (!company) {
+  const membership = await getAuthorizedCompany(companyId);
+  if (!membership) {
     return NextResponse.json(
       { message: "Distribuidora não encontrada." },
       { status: 404 }
@@ -75,8 +75,10 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
 
   const template = ORDER_PDF_TEMPLATES[templateId];
   const pdfBuffer = await renderPdfFromBuilder((ctx) =>
-    template.build(ctx, order, company)
+    template.build(ctx, order, membership.company)
   );
+
+
   const shortId = order.id.slice(0, 8);
 
   return new Response(new Uint8Array(pdfBuffer), {

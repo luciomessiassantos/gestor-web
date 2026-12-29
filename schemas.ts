@@ -424,3 +424,11 @@ export function toCreateOrderInput(
     items: values.items,
   };
 }
+
+
+
+export const memberSchema = z.object({
+  companyId: z.uuid(),
+  email: z.email("Informe um e-mail válido."),
+  role: z.enum(["admin", "operador"]),
+});

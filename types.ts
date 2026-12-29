@@ -5,6 +5,9 @@ import type {
   OrderCustomerInput,
   orderCustomerInputSchema,
 } from "./schemas";
+import type { CompanyRole } from "@/drizzle/schema";
+
+export type { CompanyRole };
 
 export type ActionResult<T> =
   | { success: true; data: T }
@@ -119,3 +122,9 @@ export type CreateOrderDTO =
       customer: z.output<typeof orderCustomerInputSchema>;
       items: Array<{ productId: string; quantity: number }>;
     };
+
+
+export type CompanyMembership = {
+  company: Company;
+  role: CompanyRole;
+};

@@ -4,29 +4,25 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
 
-const connectionString = process.env.DATABASE_URL;
 
-if (!connectionString) {
-  throw new Error("DATABASE_URL não configurada");
-}
+const connectionString = process.env.DATABASE_URL!;
 
-// singleton persistente a reinicializações de servidor
 const globalForDb = globalThis as unknown as {
-  postgresClient?: postgres.Sql;
+  conn: postgres.Sql | undefined;
 };
 
 const client =
-  globalForDb.postgresClient ??
+  globalForDb.conn ??
   postgres(connectionString, {
-    max: 3,
-    idle_timeout: 60,
-    connect_timeout: 10,
-    prepare: false,
-    ssl: "require",
+    prepare: false, // obrigatório no Transaction Pooler (porta 6543) do Supabase
+    max: process.env.NODE_ENV === "production" ? 10 : 5,
+    idle_timeout: 20, // encerra sockets ociosos em 20s (antes do firewall/Supavisor)
+    max_lifetime: 60 * 15, // recicla conexões a cada 15 min
+    connect_timeout: 10, // aborta em 10s em vez de travar a requisição
   });
 
 if (process.env.NODE_ENV !== "production") {
-  globalForDb.postgresClient = client;
+  globalForDb.conn = client;
 }
 
 export const db = drizzle({

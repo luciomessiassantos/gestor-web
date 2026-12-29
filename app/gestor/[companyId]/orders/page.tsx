@@ -34,20 +34,19 @@ async function CreateOrderHeaderButton({
     </Button>
   );
 }
-
 async function OrdersList({
   params,
 }: {
   params: Promise<{ companyId: string }>;
 }) {
   const { companyId } = await params;
-  const company = await getAuthorizedCompany(companyId);
+  const membership = await getAuthorizedCompany(companyId);
 
-  if (!company) {
+  if (!membership) {
     notFound();
   }
 
-  const { pending, others, all } = await listOrdersService(company.id);
+  const { pending, others, all } = await listOrdersService(membership.company.id);
 
   if (all.length === 0) {
     return (
@@ -61,7 +60,7 @@ async function OrdersList({
         <Button
           className="mt-4"
           nativeButton={false}
-          render={<Link href={`/gestor/${company.id}/orders/new`} />}
+          render={<Link href={`/gestor/${membership.company.id}/orders/new`} />}
         >
           <Plus className="mr-2 h-4 w-4" />
           Criar Pedido
@@ -71,7 +70,7 @@ async function OrdersList({
   }
 
   return (
-    <div className="space-y-8">
+    <div className="min-h-0 flex-1 space-y-8 overflow-y-auto p-2">
       {pending.length > 0 && (
         <section className="space-y-4">
           <div className="flex items-center gap-2">
@@ -112,8 +111,8 @@ export default function Orders({
   params: Promise<{ companyId: string }>;
 }) {
   return (
-    <main className="flex w-full flex-1 flex-col gap-6 p-6 md:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <main className="flex min-h-0 w-full flex-1 flex-col gap-6 overflow-hidden p-6 md:p-8">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Pedidos</h1>
           <p className="text-muted-foreground text-sm">

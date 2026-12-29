@@ -5,9 +5,8 @@ import { createColumnHelper } from "@tanstack/react-table"
 import { type DataTableFeatures } from "./table-features"
 import { ProductTableType } from "@/types"
 import { Badge } from "../../ui/badge";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "../../ui/dropdown-menu";
 import { Button } from "../../ui/button";
-import { ArrowUpDown, EditIcon, MoreHorizontal, Trash2Icon } from "lucide-react";
+import { ArrowUpDown } from "lucide-react";
 import { ProductRowActions } from "./product-actions";
 
 

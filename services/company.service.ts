@@ -1,177 +1,173 @@
 import { and, asc, eq } from "drizzle-orm";
-import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/drizzle";
-import { companies, type CompanyRecord } from "@/drizzle/schema";
-import type { CreateCompanyDTO, UpdateCompanyDTO } from "@/schemas";
-import type { Company } from "@/types";
+import {
+  companies,
+  userCompany,
+  users,
+  type CompanyRecord,
+  type CompanyRole,
+  type NewCompanyRecord
+} from "@/drizzle/schema";
+import type { CompanyMembership } from "@/types";
+import { CreateCompanyDTO } from "@/schemas";
 
-export class CompanyDomainError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "CompanyDomainError";
-  }
-}
+export type CompanyMemberDTO = {
+  userId: string;
+  name: string | null;
+  email: string;
+  role: CompanyRole;
+  createdAt: Date;
+};
 
-function isUniqueViolation(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-
-  const err = error as { code?: string; cause?: { code?: string } };
-  return err.code === "23505" || err.cause?.code === "23505";
-}
-
-function toCompanyDTO(row: CompanyRecord): Company {
-  return {
-    id: row.id,
-    userId: row.userId,
-    name: row.name,
-    cnpj: row.cnpj,
-    phone: row.phone,
-    email: row.email,
-    cep: row.cep,
-    street: row.street,
-    district: row.district,
-    number: row.number,
-    city: row.city,
-    state: row.state,
-    createdAt: row.createdAt,
-  };
-}
-
-
-export async function listCompaniesByUserIdService(
+/**
+ * Lista todas as distribuidoras vinculadas ao usuário junto com seu papel (admin | operador).
+ */
+export async function getUserCompaniesService(
   userId: string
-): Promise<Company[]> {
-  "use cache";
-
-  cacheLife("hours");
-  cacheTag("companies", `company:user:${userId}`);
-
+): Promise<CompanyMembership[]> {
   const rows = await db
-    .select()
-    .from(companies)
-    .where(eq(companies.userId, userId))
-    .orderBy(asc(companies.createdAt));
+    .select({
+      company: companies,
+      role: userCompany.role,
+    })
+    .from(userCompany)
+    .innerJoin(companies, eq(userCompany.companyId, companies.id))
+    .where(eq(userCompany.userId, userId))
+    .orderBy(asc(companies.name));
 
-  return rows.map(toCompanyDTO);
+  return rows.map((row) => ({
+    company: row.company,
+    role: row.role,
+  }));
 }
 
-export async function getCompanyByIdForUserService(
-  companyId: string,
-  userId: string
-): Promise<Company | null> {
-  "use cache";
-
-  cacheLife("hours");
-  cacheTag("companies", `company:user:${userId}`, `company:${companyId}`);
-
-  const [row] = await db
-    .select()
-    .from(companies)
-    .where(and(eq(companies.id, companyId), eq(companies.userId, userId)))
-    .limit(1);
-
-  return row ? toCompanyDTO(row) : null;
-}
-
-export async function getCompanyByUserIdService(
-  userId: string
-): Promise<Company | null> {
-  "use cache";
-
-  cacheLife("hours");
-  cacheTag("companies", `company:user:${userId}`);
-
-  const [row] = await db
-    .select()
-    .from(companies)
-    .where(eq(companies.userId, userId))
-    .orderBy(asc(companies.createdAt))
-    .limit(1);
-
-  return row ? toCompanyDTO(row) : null;
-}
-
+/**
+ * Cria uma nova distribuidora e vincula o usuário criador como "admin" atomicamente.
+ */
 export async function createCompanyService(
-  data: CreateCompanyDTO & { userId: string }
-): Promise<Company> {
-  // Regra temporária 1:1 (remover este bloco ao migrar para 1:N)
-  const [existingForUser] = await db
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.userId, data.userId))
-    .limit(1);
-
-  if (existingForUser) {
-    throw new CompanyDomainError(
-      "Este usuário já possui uma distribuidora cadastrada."
-    );
-  }
-
-  try {
-const [created] = await db
-  .insert(companies)
-  .values({
-    userId: data.userId,
-    name: data.name,
-    cnpj: data.cnpj,
-    phone: data.phone,
-    email: data.email,
-    cep: data.cep,
-    street: data.street,
-    district: data.district,
-    number: data.number,
-    city: data.city,
-    state: data.state,
-  })
-  .returning();
-
-    if (!created) {
-      throw new Error("Falha ao persistir a distribuidora no banco de dados.");
-    }
-
-    return toCompanyDTO(created);
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw new CompanyDomainError(
-        "Já existe uma distribuidora cadastrada com este CNPJ."
-      );
-    }
-
-    throw error;
-  }
-}
-
-export async function updateCompanyService(
-  data: UpdateCompanyDTO & { userId: string }
-): Promise<Company | null> {
-  const { id, userId, ...fields } = data;
-  const hasChanges = Object.values(fields).some((value) => value !== undefined);
-
-  if (!hasChanges) {
-    const [current] = await db
-      .select()
-      .from(companies)
-      .where(and(eq(companies.id, id), eq(companies.userId, userId)))
-      .limit(1);
-
-    return current ? toCompanyDTO(current) : null;
-  }
-
-  try {
-    const [updated] = await db
-      .update(companies)
-      .set(fields)
-      .where(and(eq(companies.id, id), eq(companies.userId, userId)))
+  ownerUserId: string,
+  data: CreateCompanyDTO
+): Promise<CompanyRecord> {
+  return db.transaction(async (tx) => {
+    const [createdCompany] = await tx
+      .insert(companies)
+      .values({ ...data, userId: ownerUserId })
       .returning();
 
-    return updated ? toCompanyDTO(updated) : null;
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw new CompanyDomainError(
-        "Já existe uma distribuidora cadastrada com este CNPJ."
-      );
-    }
+    await tx.insert(userCompany).values({
+      userId: ownerUserId,
+      companyId: createdCompany.id,
+      role: "admin",
+    });
 
-    throw error;
+    return createdCompany;
+  });
+}
+
+
+/**
+ * Atualiza os dados cadastrais da distribuidora.
+ */
+export async function updateCompanyService(
+  companyId: string,
+  data: Partial<Omit<NewCompanyRecord, "id" | "createdAt" | "updatedAt">>
+): Promise<CompanyRecord | null> {
+  const [updated] = await db
+    .update(companies)
+    .set(data)
+    .where(eq(companies.id, companyId))
+    .returning();
+
+  return updated ?? null;
+}
+
+/**
+ * Lista os membros (admins e operadores) vinculados a uma distribuidora.
+ */
+export async function getCompanyMembersService(
+  companyId: string
+): Promise<CompanyMemberDTO[]> {
+  return db
+    .select({
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+      role: userCompany.role,
+      createdAt: userCompany.createdAt,
+    })
+    .from(userCompany)
+    .innerJoin(users, eq(userCompany.userId, users.id))
+    .where(eq(userCompany.companyId, companyId))
+    .orderBy(asc(users.name));
+}
+
+/**
+ * Vincula um usuário existente (por e-mail) à distribuidora ou atualiza seu papel.
+ */
+export async function upsertCompanyMemberByEmailService(
+  companyId: string,
+  email: string,
+  role: CompanyRole
+): Promise<{ ok: true } | { ok: false; reason: "USER_NOT_FOUND" }> {
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const [targetUser] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, normalizedEmail))
+    .limit(1);
+
+  if (!targetUser) {
+    return { ok: false, reason: "USER_NOT_FOUND" };
   }
+
+  await db
+    .insert(userCompany)
+    .values({
+      userId: targetUser.id,
+      companyId,
+      role,
+    })
+    .onConflictDoUpdate({
+      target: [userCompany.userId, userCompany.companyId],
+      set: { role },
+    });
+
+  return { ok: true };
+}
+
+/**
+ * Remove o vínculo de um membro, impedindo que a distribuidora fique sem nenhum admin.
+ */
+export async function removeCompanyMemberService(
+  companyId: string,
+  targetUserId: string
+): Promise<{ ok: true } | { ok: false; reason: "LAST_ADMIN" }> {
+  const admins = await db
+    .select({ userId: userCompany.userId })
+    .from(userCompany)
+    .where(
+      and(
+        eq(userCompany.companyId, companyId),
+        eq(userCompany.role, "admin")
+      )
+    );
+
+  const isTargetOnlyAdmin =
+    admins.length === 1 && admins[0]?.userId === targetUserId;
+
+  if (isTargetOnlyAdmin) {
+    return { ok: false, reason: "LAST_ADMIN" };
+  }
+
+  await db
+    .delete(userCompany)
+    .where(
+      and(
+        eq(userCompany.companyId, companyId),
+        eq(userCompany.userId, targetUserId)
+      )
+    );
+
+  return { ok: true };
 }

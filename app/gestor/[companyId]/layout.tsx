@@ -1,54 +1,50 @@
-import { Suspense } from "react";
-import { notFound } from "next/navigation";
-import { GestorHeader } from "@/components/molecules/gestor-header";
-import { AppSidebar } from "@/components/molecules/gestor-sidebar";
-import { SidebarProvider } from "@/components/ui/sidebar";
+import { redirect } from "next/navigation";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { getAuthorizedCompany } from "@/lib/tenant";
+import { getUserCompaniesService } from "@/services/company.service";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { AppSidebar } from "@/components/molecules/gestor-sidebar";
+import { GestorHeader } from "@/components/molecules/gestor-header";
 
-type CompanyGestorLayoutProps = {
+
+interface CompanyWorkspaceLayoutProps {
   children: React.ReactNode;
   params: Promise<{ companyId: string }>;
-};
-
-async function CompanyWorkspaceShell({
-  children,
-  params,
-}: CompanyGestorLayoutProps) {
-  const { companyId } = await params;
-  const company = await getAuthorizedCompany(companyId);
-
-  if (!company) {
-    notFound();
-  }
-
-  return (
-    <SidebarProvider>
-      <div className="flex h-svh w-full overflow-hidden">
-        <AppSidebar company={{ id: company.id, name: company.name }} />
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <GestorHeader />
-          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            {children}
-          </main>
-        </div>
-      </div>
-    </SidebarProvider>
-  );
 }
 
-export default function CompanyGestorLayout({
+export default async function CompanyWorkspaceLayout({
   children,
   params,
-}: CompanyGestorLayoutProps) {
+}: CompanyWorkspaceLayoutProps) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) {
+    redirect("/login");
+  }
+
+  const { companyId } = await params;
+  const membership = await getAuthorizedCompany(companyId);
+
+  if (!membership) {
+    redirect("/gestor");
+  }
+
+  const allMemberships = await getUserCompaniesService(session.user.id);
+
   return (
-    <Suspense
-      fallback={
-        <div className="text-muted-foreground font-heading flex min-h-screen items-center justify-center text-sm">
-          Carregando distribuidora...
-        </div>
-      }
-    >
-      <CompanyWorkspaceShell params={params}>{children}</CompanyWorkspaceShell>
-    </Suspense>
+    <SidebarProvider className="h-dvh overflow-hidden">
+      <AppSidebar
+        currentCompany={membership.company}
+        role={membership.role}
+        memberships={allMemberships}
+      />
+      <SidebarInset className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <GestorHeader
+          companyId={membership.company.id}
+          companyName={membership.company.name}
+        />
+        {children}
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

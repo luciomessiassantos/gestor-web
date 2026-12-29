@@ -21,8 +21,7 @@ import {
   type CreateOrderFormValues,
 } from "@/schemas";
 import type { Customer, OrderProductDTO } from "@/types";
-import { OrderCustomerSection, OrderCustomerSectionSkeleton } from "../../organisms/order-customer-section";
-import { OrderProductsGrid } from "@/components/organisms/order-products-grid";
+import { OrderCustomerSectionSkeleton } from "../../organisms/order-customer-section";
 import { OrderItemsTable } from "@/components/organisms/order-items-table";
 import { OrderFormFooter } from "@/components/organisms/order-footer-form";
 import { OrderProductsGridSkeleton } from "@/components/molecules/order-product-card";

@@ -43,26 +43,26 @@ async function OrderDetailContent({ params }: OrderDetailPageProps) {
     notFound();
   }
 
-  const company = await getAuthorizedCompany(companyId);
+  const membership = await getAuthorizedCompany(companyId);
 
-  if (!company) {
+  if (!membership) {
     notFound();
   }
 
-  const order = await getOrderByIdService(company.id, orderId);
+  const order = await getOrderByIdService(membership.company.id, orderId);
 
   if (!order) {
     notFound();
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col gap-6 p-6 md:p-8">
+    <div className="flex w-full flex-1 flex-col gap-6 p-6 md:p-8 overflow-y-auto">
       <nav
         aria-label="Breadcrumb"
         className="text-muted-foreground flex items-center gap-1.5 text-xs"
       >
         <Link
-          href={`/gestor/${company.id}/orders`}
+          href={`/gestor/${membership.company.id}/orders`}
           className="hover:text-foreground transition-colors"
         >
           Pedidos

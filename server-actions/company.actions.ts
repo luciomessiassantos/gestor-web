@@ -2,137 +2,128 @@
 
 import { revalidatePath, updateTag } from "next/cache";
 import { getServerSession } from "next-auth";
-import z from "zod";
+import { z } from "zod";
 import { authOptions } from "@/lib/auth";
-import { TenantContextError } from "@/lib/tenant";
 import {
-  type CreateCompanyInput,
-  createCompanySchema,
-  type UpdateCompanyInput,
-  updateCompanySchema,
-} from "@/schemas";
+  TenantContextError,
+  requireCompanyRole,
+} from "@/lib/tenant";
 import {
-  CompanyDomainError,
   createCompanyService,
-  getCompanyByUserIdService,
+  removeCompanyMemberService,
   updateCompanyService,
+  upsertCompanyMemberByEmailService,
 } from "@/services/company.service";
-import type { ActionResult, Company } from "@/types";
+import { CreateCompanyInput, createCompanySchema, memberSchema, UpdateCompanyInput, updateCompanySchema } from "@/schemas";
 
-async function requireUserId(): Promise<string> {
+export async function createCompanyAction(input: CreateCompanyInput) {
   const session = await getServerSession(authOptions);
-
   if (!session?.user?.id) {
-    throw new TenantContextError("Usuário não autenticado.");
+    return { success: false, message: "Sessão expirada." };
   }
 
-  return session.user.id;
+  const parsed = createCompanySchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Dados inválidos.",
+    };
+  }
+
+  const company = await createCompanyService(session.user.id, {
+    ...parsed.data,
+    email: parsed.data.email,
+  });
+
+  revalidatePath("/gestor");
+  return { success: true, company };
 }
 
-export async function getCurrentCompanyAction(): Promise<
-  ActionResult<Company | null>
-> {
+export async function updateCompanyAction(input: UpdateCompanyInput) {
   try {
-    const userId = await requireUserId();
-    const company = await getCompanyByUserIdService(userId);
+    const parsed = updateCompanySchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        success: false,
+        message: parsed.error.issues[0]?.message ?? "Dados inválidos.",
+      };
+    }
 
-    return { success: true, data: company };
+    const { id, ...data } = parsed.data;
+    await requireCompanyRole(["admin"], id);
+
+    await updateCompanyService(id, data);
+
+    updateTag(`company-${id}`);
+    revalidatePath("/gestor");
+    revalidatePath(`/gestor/${id}`);
+    return { success: true };
   } catch (error) {
     if (error instanceof TenantContextError) {
       return { success: false, message: error.message };
     }
-
-    console.error("[getCurrentCompanyAction]:", error);
-    return {
-      success: false,
-      message: "Erro ao carregar os dados da distribuidora.",
-    };
+    return { success: false, message: "Erro ao atualizar distribuidora." };
   }
 }
 
-export async function createCompanyAction(
-  input: CreateCompanyInput
-): Promise<ActionResult<Company>> {
-  const parsed = createCompanySchema.safeParse(input);
-
-  if (!parsed.success) {
-    return {
-      success: false,
-      message: "Dados inválidos para cadastro da distribuidora.",
-      fieldErrors: z.flattenError(parsed.error).fieldErrors,
-    };
-  }
-
+export async function upsertCompanyMemberAction(
+  input: z.infer<typeof memberSchema>
+) {
   try {
-    const userId = await requireUserId();
-    const company = await createCompanyService({
-      ...parsed.data,
-      userId,
-    });
-
-    updateTag(`company:user:${userId}`);
-    revalidatePath("/gestor");
-
-    return { success: true, data: company };
-  } catch (error) {
-    if (
-      error instanceof TenantContextError ||
-      error instanceof CompanyDomainError
-    ) {
-      return { success: false, message: error.message };
-    }
-
-    console.error("[createCompanyAction]:", error);
-    return {
-      success: false,
-      message: "Erro interno ao cadastrar a distribuidora. Tente novamente.",
-    };
-  }
-}
-
-export async function updateCompanyAction(
-  input: UpdateCompanyInput
-): Promise<ActionResult<Company>> {
-  const parsed = updateCompanySchema.safeParse(input);
-
-  if (!parsed.success) {
-    return {
-      success: false,
-      message: "Dados inválidos para atualização da distribuidora.",
-      fieldErrors: z.flattenError(parsed.error).fieldErrors,
-    };
-  }
-
-  try {
-    const userId = await requireUserId();
-    const updated = await updateCompanyService({
-      ...parsed.data,
-      userId,
-    });
-
-    if (!updated) {
+    const parsed = memberSchema.safeParse(input);
+    if (!parsed.success) {
       return {
         success: false,
-        message: "Distribuidora não encontrada.",
+        message: parsed.error.issues[0]?.message ?? "Dados inválidos.",
       };
     }
 
-    updateTag(`company:user:${userId}`);
-    revalidatePath("/gestor");
+    await requireCompanyRole(["admin"], parsed.data.companyId);
 
-    return { success: true, data: updated };
-  } catch (error) {
-    if (
-      error instanceof TenantContextError ||
-      error instanceof CompanyDomainError
-    ) {
-      return { success: false, message: error.message };
+    const result = await upsertCompanyMemberByEmailService(
+      parsed.data.companyId,
+      parsed.data.email,
+      parsed.data.role
+    );
+
+    if (!result.ok) {
+      return {
+        success: false,
+        message: "Nenhum usuário encontrado com este e-mail.",
+      };
     }
 
-    console.error("[updateCompanyAction]:", error);
-    return {
-      success: false,
-      message: "Erro interno ao atualizar a distribuidora. Tente novamente.",
-    };
+    revalidatePath(`/gestor/${parsed.data.companyId}/team`);
+    return { success: true };
+  } catch (error) {
+    if (error instanceof TenantContextError) {
+      return { success: false, message: error.message };
+    }
+    return { success: false, message: "Erro ao vincular membro." };
+  }
+}
+
+export async function removeCompanyMemberAction(
+  companyId: string,
+  targetUserId: string
+) {
+  try {
+    await requireCompanyRole(["admin"], companyId);
+
+    const result = await removeCompanyMemberService(companyId, targetUserId);
+    if (!result.ok) {
+      return {
+        success: false,
+        message: "A distribuidora precisa manter pelo menos um administrador.",
+      };
+    }
+
+    revalidatePath(`/gestor/${companyId}/team`);
+    return { success: true };
+  } catch (error) {
+    if (error instanceof TenantContextError) {
+      return { success: false, message: error.message };
+    }
+    return { success: false, message: "Erro ao remover membro." };
   }
 }

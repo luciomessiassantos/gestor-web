@@ -6,7 +6,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { OrderProductDTO } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
-import { OrderProductsGrid } from "@/components/organisms/order-products-grid";
 
 const currencyFormatter = new Intl.NumberFormat("pt-BR", {
   style: "currency",

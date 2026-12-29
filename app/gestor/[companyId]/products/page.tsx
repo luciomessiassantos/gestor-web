@@ -14,13 +14,13 @@ async function ProductsTable({
   params: Promise<{ companyId: string }>;
 }) {
   const { companyId } = await params;
-  const company = await getAuthorizedCompany(companyId);
+  const membership = await getAuthorizedCompany(companyId);
 
-  if (!company) {
+  if (!membership) {
     notFound();
   }
 
-  const products = await listProductsService(company.id);
+  const products = await listProductsService(membership.company.id);
 
   const tableData = products.map((product) => ({
     ...product,

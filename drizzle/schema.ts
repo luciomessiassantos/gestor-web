@@ -140,11 +140,10 @@ export const companies = pgTable("companies", {
     .notNull(),
 });
 
-export const companiesRelations = relations(companies, ({ one, many }) => ({
-  owner: one(users, {
-    fields: [companies.userId],
-    references: [users.id],
-  }),
+
+
+export const companiesRelations = relations(companies, ({ many }) => ({
+  userCompanies: many(userCompany),
   products: many(products),
   customers: many(customers),
   orders: many(orders),
@@ -152,6 +151,49 @@ export const companiesRelations = relations(companies, ({ one, many }) => ({
 
 export type CompanyRecord = typeof companies.$inferSelect;
 export type NewCompanyRecord = typeof companies.$inferInsert;
+
+
+export const companyRoleEnum = pgEnum("company_role", ["admin", "operador"]);
+
+export type CompanyRole = (typeof companyRoleEnum.enumValues)[number]; // "admin" | "operador"
+
+export const userCompany = pgTable(
+  "company_user",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    role: companyRoleEnum("role").notNull().default("operador"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.companyId] }),
+    index("company_user_company_id_idx").on(table.companyId),
+  ]
+);
+
+export const userCompanyRelations = relations(userCompany, ({ one }) => ({
+  user: one(users, {
+    fields: [userCompany.userId],
+    references: [users.id],
+  }),
+  company: one(companies, {
+    fields: [userCompany.companyId],
+    references: [companies.id],
+  }),
+}));
+
+export type UserCompany = typeof userCompany.$inferSelect;
+export type NewUserCompany = typeof userCompany.$inferInsert;
 
 
 
@@ -214,6 +256,12 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash"),
   role: text("role").$type<UserRole>().default("operator").notNull(),
 });
+
+
+export const usersRelations = relations(users, ({ many }) => ({
+  userCompanies: many(userCompany),
+}));
+
 
 export const accounts = pgTable(
   "accounts",

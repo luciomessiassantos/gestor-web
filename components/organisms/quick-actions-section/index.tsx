@@ -45,7 +45,7 @@ export function QuickActionsSection({
   return (
     <section
       aria-labelledby="quick-actions-heading"
-      className={cn("w-full max-w-5xl space-y-4", className)}
+      className={cn("w-full space-y-4", className)}
     >
       <div className="space-y-1 text-center sm:text-left">
         <h2

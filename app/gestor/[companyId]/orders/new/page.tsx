@@ -22,14 +22,14 @@ function OrderFormSkeleton() {
 
 async function OrderFormLoader({ params }: NewOrderPageProps) {
   const { companyId } = await params;
-  const company = await getAuthorizedCompany(companyId);
+  const membership = await getAuthorizedCompany(companyId);
 
-  if (!company) {
+  if (!membership) {
     notFound();
   }
 
-  const productsPromise = listAvailableOrderProductsService(company.id);
-  const customersPromise = listSelectableCustomersService(company.id);
+  const productsPromise = listAvailableOrderProductsService(membership.company.id);
+  const customersPromise = listSelectableCustomersService(membership.company.id);
 
   return (
     <CreateOrderForm

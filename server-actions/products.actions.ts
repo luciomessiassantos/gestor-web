@@ -2,7 +2,11 @@
 
 import { revalidatePath, updateTag } from "next/cache";
 import z from "zod";
-import { requireCompanyId, TenantContextError } from "@/lib/tenant";
+import {
+  requireCompanyId,
+  requireCompanyRole,
+  TenantContextError,
+} from "@/lib/tenant";
 import {
   type CreateProductInput,
   createProductSchema,
@@ -160,7 +164,7 @@ export async function deleteProductAction(
   }
 
   try {
-    const companyId = await requireCompanyId();
+    const { companyId } = await requireCompanyRole(["admin", "operador"]);
 
     const result = await deleteProductService({
       ...parsed.data,

@@ -1,82 +1,169 @@
 import { cache } from "react";
 import { headers } from "next/headers";
-import { and, asc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getServerSession } from "next-auth";
+import { z } from "zod";
 import { db } from "@/drizzle";
-import { companies } from "@/drizzle/schema";
+import { companies, userCompany, type CompanyRole } from "@/drizzle/schema";
 import { authOptions } from "@/lib/auth";
-import { companyIdSchema } from "@/schemas";
-import { getCompanyByIdForUserService } from "@/services/company.service";
-import type { Company } from "@/types";
+import type { CompanyMembership } from "@/types";
 
 export class TenantContextError extends Error {
-  constructor(message: string) {
+  readonly statusCode: 401 | 403;
+
+  constructor(message: string, statusCode: 401 | 403 = 403) {
     super(message);
     this.name = "TenantContextError";
+    this.statusCode = statusCode;
   }
 }
 
-const GESTOR_COMPANY_REGEX = /\/gestor\/([0-9a-f-]{36})(?:\/|$)/i;
+/**
+ * Todas as requisições de verificação são salvas em cache enquanto o usuário estiver logado
+ */
+
+const getCurrentUserId = cache(async (): Promise<string | null> => {
+  const session = await getServerSession(authOptions);
+  return session?.user?.id ?? null;
+});
 
 async function extractCompanyIdFromReferer(): Promise<string | undefined> {
   const headersList = await headers();
   const referer = headersList.get("referer");
   if (!referer) return undefined;
 
-  const candidate = referer.match(GESTOR_COMPANY_REGEX)?.[1];
-  if (!candidate) return undefined;
+  try {
+    const pathname = new URL(referer).pathname;
+    const match = pathname.match(/^\/gestor\/([^/]+)/);
+    const candidate = match?.[1];
 
-  const parsed = companyIdSchema.safeParse(candidate);
-  return parsed.success ? parsed.data : undefined;
+    if (candidate && z.uuid().safeParse(candidate).success) {
+      return candidate;
+    }
+  } catch {
+    return undefined;
+  }
+
+  return undefined;
 }
 
 export const getAuthorizedCompany = cache(
-  async (companyId: string): Promise<Company | null> => {
-    const parsedId = companyIdSchema.safeParse(companyId);
-    if (!parsedId.success) return null;
+  async (companyId: string): Promise<CompanyMembership | null> => {
+    if (!z.uuid().safeParse(companyId).success) {
+      return null;
+    }
 
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) return null;
+    const userId = await getCurrentUserId();
+    if (!userId) {
+      return null;
+    }
 
-    return getCompanyByIdForUserService(parsedId.data, session.user.id);
+    const [membership] = await db
+      .select({
+        company: companies,
+        role: userCompany.role,
+      })
+      .from(userCompany)
+      .innerJoin(companies, eq(userCompany.companyId, companies.id))
+      .where(
+        and(
+          eq(userCompany.userId, userId),
+          eq(userCompany.companyId, companyId)
+        )
+      )
+      .limit(1);
+
+    if (!membership) {
+      return null;
+    }
+
+    return {
+      company: membership.company,
+      role: membership.role,
+    };
+  }
+);
+
+export const requireCompanyMembership = cache(
+  async (
+    explicitCompanyId?: string
+  ): Promise<CompanyMembership & { companyId: string }> => {
+    const userId = await getCurrentUserId();
+    if (!userId) {
+      throw new TenantContextError("Sessão expirada ou não autenticada.", 401);
+    }
+
+    const resolvedId =
+      explicitCompanyId ?? (await extractCompanyIdFromReferer());
+
+    if (resolvedId) {
+      const membership = await getAuthorizedCompany(resolvedId);
+      if (!membership) {
+        throw new TenantContextError(
+          "Acesso negado a esta distribuidora.",
+          403
+        );
+      }
+
+      return {
+        ...membership,
+        companyId: membership.company.id,
+      };
+    }
+
+    // Fallback seguro: só resolve automaticamente se o usuário pertencer a exatamente 1 empresa
+    const memberships = await db
+      .select({
+        company: companies,
+        role: userCompany.role,
+      })
+      .from(userCompany)
+      .innerJoin(companies, eq(userCompany.companyId, companies.id))
+      .where(eq(userCompany.userId, userId))
+      .limit(2);
+
+    if (memberships.length === 0) {
+      throw new TenantContextError(
+        "Nenhuma distribuidora vinculada a este usuário.",
+        403
+      );
+    }
+
+    if (memberships.length > 1) {
+      throw new TenantContextError(
+        "Distribuidora não identificada. Acesse a operação pelo painel da unidade.",
+        403
+      );
+    }
+
+    const [single] = memberships;
+    return {
+      company: single.company,
+      role: single.role,
+      companyId: single.company.id,
+    };
   }
 );
 
 export async function requireCompanyId(
   explicitCompanyId?: string
 ): Promise<string> {
-  const session = await getServerSession(authOptions);
+  const { companyId } = await requireCompanyMembership(explicitCompanyId);
+  return companyId;
+}
 
-  if (!session?.user?.id) {
-    throw new TenantContextError("Usuário não autenticado.");
-  }
+export async function requireCompanyRole(
+  allowedRoles: readonly CompanyRole[],
+  explicitCompanyId?: string
+): Promise<CompanyMembership & { companyId: string }> {
+  const membership = await requireCompanyMembership(explicitCompanyId);
 
-  const targetCompanyId =
-    explicitCompanyId ?? (await extractCompanyIdFromReferer());
-
-  if (targetCompanyId) {
-    const company = await getAuthorizedCompany(targetCompanyId);
-    if (!company) {
-      throw new TenantContextError(
-        "Distribuidora não encontrada ou sem permissão de acesso."
-      );
-    }
-    return company.id;
-  }
-
-  // Fallback seguro para 1:1 caso o navegador omita o cabeçalho Referer
-  const [fallbackCompany] = await db
-    .select({ id: companies.id })
-    .from(companies)
-    .where(eq(companies.userId, session.user.id))
-    .orderBy(asc(companies.createdAt))
-    .limit(1);
-
-  if (!fallbackCompany) {
+  if (!allowedRoles.includes(membership.role)) {
     throw new TenantContextError(
-      "Nenhuma distribuidora cadastrada para este usuário."
+      "Seu perfil não possui permissão para executar esta operação.",
+      403
     );
   }
 
-  return fallbackCompany.id;
+  return membership;
 }

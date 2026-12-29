@@ -4,8 +4,6 @@ import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Plus, Search, X } from "lucide-react"
 import { useTable, type ColumnDef } from "@tanstack/react-table"
-
-import { CreateProductForm } from "@/components/template/product-form"
 import { ToggleEditProductDetails } from "@/components/organisms/product-details"
 import { Button } from "@/components/ui/button"
 import {
@@ -13,7 +11,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 
 import {

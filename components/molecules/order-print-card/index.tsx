@@ -102,9 +102,9 @@ export function OrderPrintCard({ orderId, companyId }: OrderPrintCardProps) {
             onClick={() => printPdf(pdfUrl)}
           >
             {isPrinting ? (
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
             ) : (
-              <PrinterIcon className="mr-1.5 h-3.5 w-3.5" />
+              <PrinterIcon className="mr-3.5 h-3.5 w-3.5" />
             )}
             Imprimir
           </Button>

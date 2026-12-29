@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -11,7 +11,6 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
 export type BreadcrumbEntry = {
@@ -20,6 +19,11 @@ export type BreadcrumbEntry = {
   isCurrent: boolean;
 };
 
+interface GestorHeaderProps {
+  companyId?: string;
+  companyName?: string;
+}
+
 const ROUTE_LABELS_PT: Record<string, string> = {
   gestor: "Gestor",
   products: "Produtos",
@@ -27,6 +31,8 @@ const ROUTE_LABELS_PT: Record<string, string> = {
   customers: "Clientes",
   finance: "Financeiro",
   note: "Nota Fiscal",
+  team: "Equipe",
+  settings: "Configurações",
   new: "Novo",
   edit: "Editar",
 };
@@ -34,7 +40,15 @@ const ROUTE_LABELS_PT: Record<string, string> = {
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function translateSegment(segment: string): string {
+function translateSegment(
+  segment: string,
+  companyId?: string,
+  companyName?: string
+): string {
+  if (companyId && segment === companyId) {
+    return companyName ?? "Painel";
+  }
+
   if (ROUTE_LABELS_PT[segment]) {
     return ROUTE_LABELS_PT[segment];
   }
@@ -46,31 +60,29 @@ function translateSegment(segment: string): string {
   return segment.charAt(0).toUpperCase() + segment.slice(1);
 }
 
-function buildBreadcrumbsFromPath(pathname: string): BreadcrumbEntry[] {
+function buildBreadcrumbsFromPath(
+  pathname: string,
+  companyId?: string,
+  companyName?: string
+): BreadcrumbEntry[] {
   const segments = pathname.split("/").filter(Boolean);
 
   return segments.map((segment, index) => ({
-    label: translateSegment(segment),
+    label: translateSegment(segment, companyId, companyName),
     href: `/${segments.slice(0, index + 1).join("/")}`,
     isCurrent: index === segments.length - 1,
   }));
 }
 
-export function GestorHeader() {
+export function GestorHeader({ companyId, companyName }: GestorHeaderProps) {
   const pathname = usePathname();
-  const [items, setItems] = useState<BreadcrumbEntry[]>(() =>
-    buildBreadcrumbsFromPath(pathname)
-  );
-
-  useEffect(() => {
-    setItems(buildBreadcrumbsFromPath(pathname));
-  }, [pathname]);
+  const items = buildBreadcrumbsFromPath(pathname, companyId, companyName);
 
   return (
     <header className="flex h-1/12 min-h-14 w-full shrink-0 items-center gap-2 border-b px-4 md:px-6">
-        <div className="w-12 h-full border-r flex items-center">
-            <SidebarTrigger />
-        </div>
+      <div className="flex h-full w-12 items-center border-r">
+        <SidebarTrigger />
+      </div>
 
       <Breadcrumb>
         <BreadcrumbList>
@@ -80,7 +92,7 @@ export function GestorHeader() {
                 {item.isCurrent ? (
                   <BreadcrumbPage>{item.label}</BreadcrumbPage>
                 ) : (
-                  <BreadcrumbLink render={<Link href={item.href} />}>
+                  <BreadcrumbLink render={<Link href={item.href} prefetch={false} />}>
                     {item.label}
                   </BreadcrumbLink>
                 )}
